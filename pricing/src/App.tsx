@@ -101,7 +101,7 @@ function PricingPage({ content }: { content: PricingContent }) {
     if (reference) {
       checkoutStatus(reference)
         .then((row) => {
-          if (!gone) showToast(paid(row.status) ? 'Payment received.' : 'Payment is still pending in Payni.')
+          if (!gone) showStatus(row.status)
         })
         .catch(() => undefined)
     }
@@ -126,11 +126,11 @@ function PricingPage({ content }: { content: PricingContent }) {
 
   function showStatus(status: string) {
     if (!paid(status)) {
-      tell('Payment is still pending in Payni.')
+      tell('Payni has not confirmed a payment yet. If you paid, the credit is added automatically.')
       return
     }
     setReviewOpen(false)
-    showToast('Payment received.')
+    showToast('Payment received. The credit is in your balance.')
   }
 
   function submitEnterprise(event: FormEvent) {

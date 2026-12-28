@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.audit.service import record_audit
 from app.billing.catalog import credit_charge, token_charge
 from app.billing.currency import normalize_currency
 from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate, to_thb, usd_value
@@ -21,6 +22,9 @@ from app.models import BillingPayment
 
 _TTL = 7 * 24 * 60 * 60
 _PAID = {"SUCCESS", "PAID", "COMPLETED", "COMPLETE"}
+# An unfinished checkout is asked about often at first, then rarely, then no more.
+_CHECK_FOR = timedelta(days=3)
+_CHECK_OFTEN_FOR = timedelta(hours=1)
 
 
 class CheckoutService:
@@ -88,6 +92,7 @@ class CheckoutService:
         }
         await self.broker.set(_key(reference), json.dumps(record), _TTL)
         if db is not None:
+            now = datetime.now(UTC)
             db.add(
                 BillingPayment(
                     user_id=user_id,
@@ -98,6 +103,9 @@ class CheckoutService:
                     currency=currency,
                     amount_usd=amount_usd,
                     status="PENDING",
+                    created_at=now,
+                    updated_at=now,
+                    timezone="UTC",
                 )
             )
             await db.flush()
@@ -111,21 +119,56 @@ class CheckoutService:
                 record["status"] = "PAID"
                 await self.broker.set(_key(reference), json.dumps(record), _TTL)
         if db is not None and record["status"] in _PAID:
-            await self._mark_paid(db, reference)
+            await self.settle(db, reference)
         return record
 
     async def apply_webhook(self, reference: str, reported_status: str, db: AsyncSession | None = None) -> None:
+        # Anyone can call the webhook, so it only prompts a question to Payni.
         raw = await self.broker.get(_key(reference))
-        if not raw:
+        if not raw or not await self.is_paid(reference):
             return
         record = json.loads(raw)
-        remote = await self.payni.payment_status(reference)
-        confirmed = (remote or "").upper()
-        if confirmed in _PAID or (not remote and reported_status.upper() in _PAID and not self.payni.configured):
-            record["status"] = "PAID"
-            await self.broker.set(_key(reference), json.dumps(record), _TTL)
-            if db is not None:
-                await self._mark_paid(db, reference)
+        record["status"] = "PAID"
+        await self.broker.set(_key(reference), json.dumps(record), _TTL)
+        if db is not None:
+            await self.settle(db, reference)
+
+    async def is_paid(self, reference: str) -> bool:
+        return (await self.payni.payment_status(reference) or "").upper() in _PAID
+
+    async def due_references(self, db: AsyncSession) -> list[str]:
+        """Open checkouts it is time to ask Payni about, for people who closed the page after paying."""
+        now = datetime.now(UTC)
+        rows = (await db.execute(
+            select(BillingPayment.reference, BillingPayment.created_at).where(
+                BillingPayment.status == "PENDING", BillingPayment.created_at >= now - _CHECK_FOR
+            )
+        )).all()
+        due = []
+        for reference, created in rows:
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            wait = 45 if now - created < _CHECK_OFTEN_FOR else 1800
+            # The key also keeps several server processes from asking at the same time.
+            if await self.broker.set_if_absent(f"billing:asked:{reference}", "1", wait):
+                due.append(reference)
+        return due
+
+    async def list_own_payments(self, db: AsyncSession, user_id: uuid.UUID, limit: int = 100) -> list[BillingPayment]:
+        """Finished payments, and recent ones still open. Checkouts nobody paid are left out."""
+        recent = datetime.now(UTC) - timedelta(days=1)
+        return list(await db.scalars(
+            select(BillingPayment)
+            .where(
+                BillingPayment.user_id == user_id,
+                or_(
+                    BillingPayment.status.in_(("PAID", "RECEIVED")),
+                    and_(BillingPayment.status == "PENDING", BillingPayment.created_at >= recent),
+                ),
+            )
+            .order_by(BillingPayment.created_at.desc())
+            .limit(limit)
+        ))
 
     async def list_credit_payments(self, db: AsyncSession, user_id: uuid.UUID) -> list[BillingPayment]:
         pending = (
@@ -138,9 +181,8 @@ class CheckoutService:
             )
         ).all()
         for payment in pending:
-            remote = await self.payni.payment_status(payment.reference)
-            if remote and remote.upper() in _PAID:
-                await self._mark_paid(db, payment.reference)
+            if await self.is_paid(payment.reference):
+                await self.settle(db, payment.reference)
         rows = (
             await db.scalars(
                 select(BillingPayment)
@@ -176,13 +218,31 @@ class CheckoutService:
         await db.flush()
         return payment
 
-    async def _mark_paid(self, db: AsyncSession, reference: str) -> None:
-        payment = await db.scalar(select(BillingPayment).where(BillingPayment.reference == reference))
-        if payment is None or payment.status == "RECEIVED":
+    async def settle(self, db: AsyncSession, reference: str) -> None:
+        """Records a payment Payni confirmed. A credit top-up is added to the balance, once."""
+        # The lock makes the webhook, the page and the background check take turns.
+        payment = await db.scalar(
+            select(BillingPayment)
+            .where(BillingPayment.reference == reference)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        # Payments already marked PAID waited for an admin, who may have added that credit by hand.
+        if payment is None or payment.status != "PENDING":
             return
+        now = datetime.now(UTC)
         payment.status = "PAID"
-        if payment.paid_at is None:
-            payment.paid_at = datetime.now(UTC)
+        payment.paid_at = now
+        # Without a USD value (checkouts from older versions) an admin still confirms it.
+        if payment.kind == "credit" and payment.amount_usd is not None:
+            payment.status = "RECEIVED"
+            payment.received_at = now
+            await record_audit(
+                db, "billing.credit_topup", actor_id=None, actor_type="system",
+                resource_type="user", resource_id=payment.user_id,
+                details={"reference": reference, "amount": f"{payment.amount:.2f}", "currency": payment.currency,
+                         "amount_usd": str(payment.amount_usd)},
+            )
         await db.flush()
 
     async def _owned(self, reference: str, user_id: uuid.UUID) -> dict:

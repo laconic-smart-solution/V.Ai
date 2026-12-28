@@ -17,6 +17,7 @@ import { Progress } from '@/components/ui/progress';
 import { SelectNative } from '@/components/ui/select-native';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import { useMoney } from '@/lib/money';
+import { PaymentsCard } from './PaymentsCard';
 import { UsageChart } from './UsageChart';
 
 const HISTORY_LIMIT = 25;
@@ -226,6 +227,8 @@ export function UsagePage() {
           </Card>
         </>
       ) : null}
+
+      <PaymentsCard />
 
       {/* Usage History Table */}
       <Card>

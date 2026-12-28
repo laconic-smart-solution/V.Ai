@@ -27,6 +27,7 @@ export const queryKeys = {
   plugins: (params: { q?: string; kind?: string; page?: string }) => ['plugins', params] as const,
   pricing: ['pricing'] as const,
   usageCredit: ['usage', 'credit'] as const,
+  usagePayments: ['usage', 'payments'] as const,
   usageMe: (days = 30) => ['usage', 'me', days] as const,
   usageHistory: (params: Record<string, unknown>) => ['usage', 'history', params] as const,
   adminDashboard: ['admin', 'dashboard'] as const,

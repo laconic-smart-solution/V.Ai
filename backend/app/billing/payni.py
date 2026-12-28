@@ -6,10 +6,20 @@ from decimal import Decimal, InvalidOperation
 
 import httpx
 
+from app.core.config import Settings
 from app.core.errors import ServiceUnavailableError
 
 
 class PayniClient:
+    @classmethod
+    def from_settings(cls, settings: Settings) -> PayniClient:
+        return cls(
+            settings.payni_base_url,
+            settings.payni_app_id,
+            settings.payni_app_secret.get_secret_value(),
+            fx_api_code=settings.payni_fx_api_code.get_secret_value(),
+        )
+
     def __init__(
         self, base_url: str, app_id: str, app_secret: str, *, fx_api_code: str = "",
         transport: httpx.AsyncBaseTransport | None = None,

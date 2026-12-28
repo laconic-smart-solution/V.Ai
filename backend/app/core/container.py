@@ -9,6 +9,9 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from app.billing.checkout import CheckoutService
+from app.billing.payni import PayniClient
+from app.billing.settler import settle_loop
 from app.claude.client import AgentClientFactory, SdkAgentClientFactory
 from app.claude.computer import ComputerBridge
 from app.claude.events import ClaudeEventService
@@ -47,6 +50,7 @@ class Container:
     github: GitHubAppClient
     computer: ComputerBridge
     llm_http_client: httpx.AsyncClient
+    settler: asyncio.Task | None = None
     _llm_semaphores: dict[uuid.UUID, asyncio.Semaphore] = field(default_factory=dict)
 
     def llm_semaphore_for(self, user_id: uuid.UUID) -> asyncio.Semaphore:
@@ -103,11 +107,17 @@ class Container:
         if added:
             log.warning("added missing roles", extra={"roles": added})
         await self.runtime_service.startup(sweeper=sweeper)
+        payni = PayniClient.from_settings(self.settings)
+        if sweeper and payni.configured:
+            checkout = CheckoutService(self.broker, payni, self.settings.payni_currency)
+            self.settler = asyncio.create_task(settle_loop(self.database, checkout), name="payment-settler")
         log.info("container started", extra={"runtime": self.runtime.name,
                                              "isolation": self.runtime.isolation_level,
                                              "auth_mode": self.settings.auth_mode})
 
     async def shutdown(self) -> None:
+        if self.settler:
+            self.settler.cancel()
         await self.runtime_service.shutdown()
         for closer in (
             getattr(self.gateway, "close", None),

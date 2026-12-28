@@ -179,6 +179,17 @@ export interface CreditOut {
   exhausted: boolean;
 }
 
+/** One top-up or payment. RECEIVED is in the balance; PAID waits for an administrator. */
+export interface PaymentOut {
+  reference: string;
+  kind: string;
+  label: string;
+  amount: string;
+  currency: string;
+  status: string;
+  created_at: string;
+}
+
 export interface UsageSummaryTyped {
   credit_balance_usd: string;
   today: UsageTotals;

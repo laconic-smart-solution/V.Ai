@@ -94,13 +94,7 @@ def _payment_out(payment: BillingPayment) -> BillingPaymentOut:
 
 def _checkout(container: ContainerDep) -> CheckoutService:
     settings = container.settings
-    payni = PayniClient(
-        settings.payni_base_url,
-        settings.payni_app_id,
-        settings.payni_app_secret.get_secret_value(),
-        fx_api_code=settings.payni_fx_api_code.get_secret_value(),
-    )
-    return CheckoutService(container.broker, payni, settings.payni_currency)
+    return CheckoutService(container.broker, PayniClient.from_settings(settings), settings.payni_currency)
 
 
 class AuditLogOut(ORMModel):

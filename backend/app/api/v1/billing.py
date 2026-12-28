@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import suppress
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -41,6 +42,17 @@ class CheckoutOut(BaseModel):
     pay_currency: str | None = None
 
 
+class PaymentOut(BaseModel):
+    reference: str
+    kind: str
+    label: str
+    amount: str
+    currency: str
+    # RECEIVED: in the balance. PAID: paid, waiting for an administrator. PENDING: Payni has not confirmed it yet.
+    status: str
+    created_at: datetime
+
+
 class ExchangeRateOut(BaseModel):
     currency: str
     base_currency: str = SETTLEMENT_CURRENCY
@@ -58,13 +70,7 @@ class WebhookIn(BaseModel):
 
 
 def _payni(container: ContainerDep) -> PayniClient:
-    settings = container.settings
-    return PayniClient(
-        settings.payni_base_url,
-        settings.payni_app_id,
-        settings.payni_app_secret.get_secret_value(),
-        fx_api_code=settings.payni_fx_api_code.get_secret_value(),
-    )
+    return PayniClient.from_settings(container.settings)
 
 
 def _service(container: ContainerDep) -> CheckoutService:
@@ -87,6 +93,18 @@ async def exchange_rate(container: ContainerDep, db: DbDep) -> ExchangeRateOut:
         if currency == SETTLEMENT_CURRENCY or payni.has_rates:
             out.rate = await thb_rate(container.broker, payni, currency)
     return out
+
+
+@router.get("/payments", response_model=list[PaymentOut], summary="My top-ups and payments, newest first")
+async def my_payments(user: CurrentUser, container: ContainerDep, db: DbDep) -> list[PaymentOut]:
+    return [
+        PaymentOut(
+            reference=p.reference, kind=p.kind, label=p.label, amount=f"{p.amount:.2f}", currency=p.currency,
+            status=p.status,
+            created_at=p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC),
+        )
+        for p in await _service(container).list_own_payments(db, user.id)
+    ]
 
 
 @router.post("/checkout", response_model=CheckoutOut, summary="Start a Payni checkout for the signed-in user")
