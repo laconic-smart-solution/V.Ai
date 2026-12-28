@@ -91,7 +91,7 @@ reconnect simply drop partial text and render the persisted message.
 | `thinking` | `text` | Optional collapsible "thinking" |
 | `tool_call` | `tool_use_id`, `name`, `input` (redacted), `parent_tool_use_id` | Tool card (e.g. Bash command, file path) |
 | `tool_status` | `tool_use_id`, `name`, `status`: `running`/`completed`/`failed` | Spinner / result state |
-| `tool_result` | `tool_use_id`, `name`, `is_error`, `content` (redacted, truncated) | Tool output |
+| `tool_result` | `tool_use_id`, `name`, `is_error`, `content` (redacted, truncated; `[image]` for a picture), `image_path`? (project path of a picture `Read` returned) | Tool output |
 | `permission_request` | `approval_id`, `tool_name`, `tool_use_id`, `tool_input`, `risk_level` (`low`…`critical`), `reason`, `expires_at` | **Approval dialog** with Approve / Deny |
 | `permission_resolved` | `approval_id`, `status` (`APPROVED`, `DENIED`, `EXPIRED`, `CANCELLED`), `decided_by` | Close the dialog |
 | `file_changed` | `path` (project-relative), `tool`, `change`: `created`/`modified` | Refresh the file tree / open editor tab |

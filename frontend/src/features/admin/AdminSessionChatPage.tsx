@@ -8,9 +8,9 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { ChatTimeline } from '@/features/chat/ChatTimeline';
-import { formatEstimatedUsd } from '@/lib/utils';
 import type { SessionEventEnvelope } from '@/realtime/types';
 import { buildTimeline } from '@/stores/sessionEvents';
+import { useMoney } from '@/lib/money';
 
 const EVENT_PAGE = 500;
 
@@ -40,6 +40,7 @@ function toEnvelope(row: SessionEventOut): SessionEventEnvelope {
 }
 
 export function AdminSessionChatPage() {
+  const money = useMoney();
   const { userId = '', sessionId = '' } = useParams();
 
   const userQuery = useQuery({
@@ -92,7 +93,7 @@ export function AdminSessionChatPage() {
           <StatusBadge status={session.status} />
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          Read-only chat. {formatEstimatedUsd(session.estimated_cost_usd)} est. · {session.model}
+          Read-only chat. {money.cost(session.estimated_cost_usd)} est. · {session.model}
           {session.location === 'local' ? ' · On this computer' : ' · Server'}
         </p>
       </div>

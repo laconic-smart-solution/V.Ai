@@ -1,16 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Coins, Info } from 'lucide-react';
 import { useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { usageApi } from '@/api/endpoints';
 import { useI18n } from '@/i18n';
 import { queryKeys } from '@/api/queryKeys';
@@ -25,11 +15,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { SelectNative } from '@/components/ui/select-native';
-import { formatCreditUsd, formatDateTime, formatEstimatedUsd, formatNumber } from '@/lib/utils';
+import { formatDateTime, formatNumber } from '@/lib/utils';
+import { useMoney } from '@/lib/money';
+import { UsageChart } from './UsageChart';
 
 const HISTORY_LIMIT = 25;
 
 export function UsagePage() {
+  const money = useMoney();
   const { t } = useI18n();
   const [days, setDays] = useState(30);
   const [since, setSince] = useState('');
@@ -94,7 +87,7 @@ export function UsagePage() {
       header: 'Estimated Cost',
       cell: (r) => (
         <span className="font-mono text-xs font-medium">
-          {formatEstimatedUsd(r.estimated_cost_usd)} est.
+          {money.cost(r.estimated_cost_usd)} est.
         </span>
       ),
     },
@@ -109,7 +102,7 @@ export function UsagePage() {
   const chartData = (data?.daily ?? []).map((d) => ({
     day: d.day,
     tokens: d.input_tokens + d.output_tokens,
-    estimatedUsd: Number.parseFloat(d.estimated_cost_usd) || 0,
+    usd: Number.parseFloat(d.estimated_cost_usd) || 0,
   }));
 
   const budgetPct = data ? Math.min(100, data.budget.used_ratio * 100) : 0;
@@ -144,18 +137,18 @@ export function UsagePage() {
               <CardHeader className="pb-2">
                 <CardDescription>Credit balance</CardDescription>
                 <CardTitle className="text-2xl">
-                  {formatCreditUsd(data.credit_balance_usd)}
+                  {money.balance(data.credit_balance_usd)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                USD · Top-ups minus usage since your first top-up
+                {money.currency} · Top-ups minus usage since your first top-up
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Today (Estimated)</CardDescription>
                 <CardTitle className="text-2xl">
-                  {formatEstimatedUsd(data.today.estimated_cost_usd)}
+                  {money.cost(data.today.estimated_cost_usd)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
@@ -168,7 +161,7 @@ export function UsagePage() {
               <CardHeader className="pb-2">
                 <CardDescription>Month to Date (Estimated)</CardDescription>
                 <CardTitle className="text-2xl">
-                  {formatEstimatedUsd(data.month_to_date.estimated_cost_usd)}
+                  {money.cost(data.month_to_date.estimated_cost_usd)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
@@ -184,7 +177,7 @@ export function UsagePage() {
                   Monthly Budget (Estimated)
                 </CardDescription>
                 <CardTitle className="text-2xl">
-                  {formatEstimatedUsd(data.budget.monthly_budget_usd)}
+                  {money.balance(data.budget.monthly_budget_usd)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -227,31 +220,7 @@ export function UsagePage() {
                   No daily usage recorded in the selected window.
                 </div>
               ) : (
-                <div className="h-72 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                      <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                      <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-                      <YAxis
-                        yAxisId="right"
-                        orientation="right"
-                        tickFormatter={(v: number) => `$${v.toFixed(2)}`}
-                        tick={{ fontSize: 11 }}
-                      />
-                      <Tooltip />
-                      <Legend />
-                      <Bar yAxisId="left" dataKey="tokens" name="Tokens" fill="#8f80ff" radius={[6, 6, 0, 0]} />
-                      <Bar
-                        yAxisId="right"
-                        dataKey="estimatedUsd"
-                        name="Estimated USD"
-                        fill="#4b4e5c"
-                    radius={[6, 6, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <UsageChart days={chartData} />
               )}
             </CardContent>
           </Card>

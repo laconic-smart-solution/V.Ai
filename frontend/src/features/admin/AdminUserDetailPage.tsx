@@ -24,12 +24,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { normalizeCurrency } from '@/lib/currency';
-import { formatCreditUsd, formatEstimatedUsd, formatShortDate } from '@/lib/utils';
+import { formatShortDate } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui';
+import { formatMoney, useMoney } from '@/lib/money';
 
 const PAGE_SIZE = 25;
 
 export function AdminUserDetailPage() {
+  const money = useMoney();
   const { userId = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -80,7 +82,7 @@ export function AdminUserDetailPage() {
       adminApi.manualTopUp(userId, draft.amount, draft.requestId),
     onSuccess: async (payment) => {
       setTopUp(null);
-      addToast({ title: `Added $${payment.amount} to @${userQuery.data?.username}`, variant: 'success' });
+      addToast({ title: `Added ${formatMoney(Number(payment.amount), normalizeCurrency(payment.currency))} to @${userQuery.data?.username}`, variant: 'success' });
       await refreshBilling();
     },
   });
@@ -211,7 +213,7 @@ export function AdminUserDetailPage() {
       key: 'cost',
       header: 'Estimated cost',
       cell: (session) => (
-        <span className="font-mono text-xs">{formatEstimatedUsd(session.estimated_cost_usd)} est.</span>
+        <span className="font-mono text-xs">{money.cost(session.estimated_cost_usd)} est.</span>
       ),
     },
     {
@@ -285,7 +287,7 @@ export function AdminUserDetailPage() {
           <CardHeader className="pb-2">
             <CardDescription>Estimated cost</CardDescription>
             <CardTitle className="text-2xl">
-              {activityQuery.data ? `${formatEstimatedUsd(activityQuery.data.estimated_cost_usd)} est.` : '—'}
+              {activityQuery.data ? `${money.cost(activityQuery.data.estimated_cost_usd)} est.` : '—'}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -301,7 +303,7 @@ export function AdminUserDetailPage() {
             <div className="text-right">
               <div className="text-xs text-muted-foreground">Credit balance</div>
               <div className="text-xl font-semibold tabular-nums">
-                {formatCreditUsd(activityQuery.data?.credit_balance_usd)}
+                {money.balance(activityQuery.data?.credit_balance_usd)}
               </div>
             </div>
             {canWrite && (

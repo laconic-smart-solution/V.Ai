@@ -64,7 +64,7 @@ import { DockTabStrip } from '@/features/projects/DockTabStrip';
 import { TOOL_IDS, type ToolId, useSessionPanel } from '@/features/projects/tools';
 import { useI18n } from '@/i18n';
 import { LocalTerminal } from '@/features/terminal/LocalTerminal';
-import { cn, formatBytes, formatEstimatedUsd } from '@/lib/utils';
+import { cn, formatBytes } from '@/lib/utils';
 import {
   getDesktop,
   type ConnectorMatch,
@@ -80,6 +80,7 @@ import { useLocalHistory } from './useLocalSessionEvents';
 import { buildTimeline, useSessionEventsStore } from '@/stores/sessionEvents';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
+import { useMoney } from '@/lib/money';
 
 const MonacoCodeEditor = lazy(() =>
   import('@/features/editor/MonacoPane').then((m) => ({ default: m.MonacoCodeEditor })),
@@ -175,6 +176,7 @@ type InspectorState =
 const openPanels = new Map<string, { tools: ToolId[]; active: string; previewUrl: string | null }>();
 
 export function LocalSessionPage() {
+  const money = useMoney();
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -857,6 +859,11 @@ export function LocalSessionPage() {
 
   return (
     <ChatPreviewProvider
+      loadImage={
+        localAgent?.readImage && projectFolder
+          ? async (p) => (await localAgent.readImage!(projectFolder, p)).dataUrl
+          : undefined
+      }
       onOpenFile={localAgent ? (p) => void openLocalFile(p) : undefined}
       onOpenLink={openLink}
     >
@@ -1102,7 +1109,7 @@ export function LocalSessionPage() {
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                   {(stream?.totalEstimatedCostUsd ?? 0) > 0 && (
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                      {formatEstimatedUsd(stream?.totalEstimatedCostUsd)} est.
+                      {money.cost(stream?.totalEstimatedCostUsd)} est.
                     </span>
                   )}
                   {pendingApprovals.length > 0 && (

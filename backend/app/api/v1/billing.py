@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from decimal import Decimal
 from typing import Literal
 
@@ -11,7 +12,7 @@ from pydantic import AliasChoices, BaseModel, Field
 from app.api.deps import ContainerDep, CurrentUser, DbDep
 from app.billing.checkout import CheckoutService
 from app.billing.credits import pricing_currency
-from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate
+from app.billing.exchange import SETTLEMENT_CURRENCY, per_usd, thb_rate
 from app.billing.payni import PayniClient
 from app.core.errors import ServiceUnavailableError
 from app.schemas.common import ERROR_RESPONSES
@@ -44,7 +45,9 @@ class ExchangeRateOut(BaseModel):
     currency: str
     base_currency: str = SETTLEMENT_CURRENCY
     # THB for 1 unit of ``currency``; null when it is not set up or Payni has no rate.
-    rate: Decimal | None
+    rate: Decimal | None = None
+    # Units of ``currency`` for 1 USD. The app shows costs and credit, which are kept in USD, with it.
+    per_usd: Decimal | None = None
 
 
 class WebhookIn(BaseModel):
@@ -72,17 +75,18 @@ def _checkout_out(record: dict) -> CheckoutOut:
     return CheckoutOut(**{name: record.get(name) for name in CheckoutOut.model_fields})
 
 
-@router.get("/exchange-rate", response_model=ExchangeRateOut, summary="THB rate of the pricing page currency")
+@router.get("/exchange-rate", response_model=ExchangeRateOut, summary="Rates of the pricing page currency")
 async def exchange_rate(container: ContainerDep, db: DbDep) -> ExchangeRateOut:
     """Public, like the pricing page that shows it."""
     currency = await pricing_currency(db)
     payni = _payni(container)
-    if currency != SETTLEMENT_CURRENCY and not payni.has_rates:
-        return ExchangeRateOut(currency=currency, rate=None)
-    try:
-        return ExchangeRateOut(currency=currency, rate=await thb_rate(container.broker, payni, currency))
-    except ServiceUnavailableError:
-        return ExchangeRateOut(currency=currency, rate=None)
+    out = ExchangeRateOut(currency=currency)
+    with suppress(ServiceUnavailableError):
+        out.per_usd = await per_usd(container.broker, payni, currency)
+    with suppress(ServiceUnavailableError):
+        if currency == SETTLEMENT_CURRENCY or payni.has_rates:
+            out.rate = await thb_rate(container.broker, payni, currency)
+    return out
 
 
 @router.post("/checkout", response_model=CheckoutOut, summary="Start a Payni checkout for the signed-in user")

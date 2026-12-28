@@ -36,7 +36,7 @@ import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
 import { notifyInBackground } from '@/platform/desktop';
 import { FolderAccess } from '@/platform/FolderAccess';
-import { cn, formatEstimatedUsd } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { AgentSocket } from '@/realtime/agentSocket';
 import { FakeAgentWebSocket, RECORDED_FIXTURES } from '@/realtime/fakeAgentSocket';
 import type { FileChangedData } from '@/realtime/types';
@@ -48,6 +48,7 @@ import {
   PendingAttachments,
 } from './attachments';
 import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
+import { useMoney } from '@/lib/money';
 import { ChaptersMenu } from './ChaptersMenu';
 import { ChatTimeline } from './ChatTimeline';
 import { newestUserMessage } from './messageText';
@@ -58,7 +59,7 @@ import { useSlashCommands } from './useSlashCommands';
 import { useSwitchMode } from './useSwitchMode';
 import { useSwitchModel } from './useSwitchModel';
 import { loadEarlierEvents, useMessageActions } from './useMessageActions';
-import { rememberPreview, safeFileName, useAttachments } from './useAttachments';
+import { imageType, rememberPreview, safeFileName, useAttachments } from './useAttachments';
 
 const MAX_PROMPT_LENGTH = 100_000;
 const HISTORY_TAIL = 100;
@@ -103,6 +104,7 @@ export function ChatPanel({
   onFileChanged,
   fillWidth = false,
 }: ChatPanelProps) {
+  const money = useMoney();
   const queryClient = useQueryClient();
   const { logout } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -634,8 +636,18 @@ export function ChatPanel({
           },
   });
 
+  const loadImage = useCallback(
+    async (path: string) => {
+      const type = imageType(path);
+      // Files outside the project have an absolute path and cannot be downloaded.
+      if (!projectId || !type || /^([a-z]:|[\\/])/i.test(path)) throw new Error('This picture is not in the project.');
+      return filesApi.dataUrl(projectId, path, type);
+    },
+    [projectId],
+  );
+
   return (
-    <ChatPreviewProvider onOpenFile={onOpenFile} onOpenLink={onOpenLink}>
+    <ChatPreviewProvider onOpenFile={onOpenFile} onOpenLink={onOpenLink} loadImage={loadImage}>
     <div className="flex h-full min-h-0 flex-col">
       {/* Mock mode banner */}
       {isMockMode && (
@@ -832,7 +844,7 @@ export function ChatPanel({
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                   {Number(activeSessionMeta?.estimated_cost_usd ?? stream?.totalEstimatedCostUsd ?? 0) > 0 && (
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                      {formatEstimatedUsd(activeSessionMeta?.estimated_cost_usd ?? stream?.totalEstimatedCostUsd)} est.
+                      {money.cost(activeSessionMeta?.estimated_cost_usd ?? stream?.totalEstimatedCostUsd)} est.
                     </span>
                   )}
                   {pendingApprovalsList.length > 0 && (

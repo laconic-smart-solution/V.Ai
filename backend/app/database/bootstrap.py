@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.models import Base, Role
 from app.models.enums import ROLE_PERMISSIONS, RoleName
 
-ALEMBIC_HEAD = "b3f60a2d91c8"
+ALEMBIC_HEAD = "d5a91c7e4f20"
 
 _ROLE_DESCRIPTIONS = {
     RoleName.SUPER_ADMIN: "Full administrative access",
@@ -71,6 +71,10 @@ def apply_oracle_schema(connection) -> bool:
         "select count(*) from user_tab_columns where table_name = 'BILLING_PAYMENTS' and column_name = 'TIMEZONE'"
     )).scalar_one() == 0:
         connection.execute(text("alter table billing_payments add (timezone varchar2(64 char))"))
+    if connection.execute(text(
+        "select count(*) from user_tab_columns where table_name = 'BILLING_PAYMENTS' and column_name = 'AMOUNT_USD'"
+    )).scalar_one() == 0:
+        connection.execute(text("alter table billing_payments add (amount_usd number(14, 4))"))
     for table in ("coding_sessions", "projects"):
         if connection.execute(text(
             "select count(*) from user_tab_columns where table_name = :name and column_name = 'DELETED_AT'"

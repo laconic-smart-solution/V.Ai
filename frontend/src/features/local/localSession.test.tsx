@@ -152,7 +152,7 @@ describe('Local Claude Code UI', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('WebSearch')).toBeInTheDocument();
+    expect(await screen.findByText('Using WebSearch')).toBeInTheDocument();
     act(() => {
       emit('result', 'tool_result', { tool_use_id: 't', content: 'search results' });
       emit('text', 'text_delta', { text: 'Partial answer' });

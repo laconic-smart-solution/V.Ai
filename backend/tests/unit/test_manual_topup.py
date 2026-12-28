@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.deps import current_user, get_db
 from app.api.v1.admin import ManualTopUpIn, _payment_out
 from app.billing.credits import credit_balance, manual_topup
+from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError
 from app.main import create_app
 from app.models import AuditLog, Base, BillingPayment, PricingSection, UsageRecord, User
@@ -34,6 +35,7 @@ async def test_only_writers_can_credit_and_retries_return_one_receipt():
             yield db
 
     app = create_app()
+    app.state.container = SimpleNamespace(broker=None, settings=Settings(_env_file=None))
     app.dependency_overrides[current_user] = lambda: actor
     app.dependency_overrides[get_db] = database
     try:

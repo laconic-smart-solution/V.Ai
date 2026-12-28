@@ -17,9 +17,11 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTime, formatEstimatedUsd, formatNumber } from '@/lib/utils';
+import { formatDateTime, formatNumber } from '@/lib/utils';
+import { useMoney } from '@/lib/money';
 
 export function AdminDashboardPage() {
+  const money = useMoney();
   const { t } = useI18n();
   const query = useQuery({
     queryKey: queryKeys.adminDashboard,
@@ -122,11 +124,11 @@ export function AdminDashboardPage() {
           <CardHeader className="pb-2">
             <CardDescription>Month to Date (Estimated)</CardDescription>
             <CardTitle className="text-2xl">
-              {formatEstimatedUsd(d.usage.month_to_date.estimated_cost_usd)}
+              {money.cost(d.usage.month_to_date.estimated_cost_usd)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Today: {formatEstimatedUsd(d.usage.today.estimated_cost_usd)} est. ·{' '}
+            Today: {money.cost(d.usage.today.estimated_cost_usd)} est. ·{' '}
             {formatNumber(
               d.usage.month_to_date.input_tokens + d.usage.month_to_date.output_tokens,
             )}{' '}

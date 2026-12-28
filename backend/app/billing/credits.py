@@ -1,11 +1,15 @@
-"""Credits: received top-ups minus usage since the first one, independent of monthly limits."""
+"""Credits in USD: received top-ups minus usage since the first one, independent of monthly limits.
+
+A top-up in another currency counts for what it was worth in USD when it was made.
+"""
 
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_FLOOR, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import RequestContext, record_audit
@@ -30,13 +34,13 @@ async def pricing_currency(db: AsyncSession) -> str:
 
 
 async def credit_status(db: AsyncSession, user_id: uuid.UUID) -> CreditStatus:
-    currency = await pricing_currency(db)
     total, first = (await db.execute(
-        select(func.sum(BillingPayment.amount), func.min(BillingPayment.received_at)).where(
+        select(func.sum(func.coalesce(BillingPayment.amount_usd, BillingPayment.amount)), func.min(BillingPayment.received_at)).where(
             BillingPayment.user_id == user_id,
             BillingPayment.kind.in_(("manual_topup", "credit")),
             BillingPayment.status == "RECEIVED",
-            BillingPayment.currency == currency,
+            # Rows from before amount_usd existed are only known to be USD when their currency says so.
+            or_(BillingPayment.amount_usd.is_not(None), BillingPayment.currency == "USD"),
         )
     )).one()
     if first is None:
@@ -64,9 +68,12 @@ async def ensure_credit(db: AsyncSession, user_id: uuid.UUID) -> None:
         )
 
 
+ToUsd = Callable[[Decimal, str], Awaitable[Decimal]]
+
+
 async def manual_topup(
     db: AsyncSession, *, user_id: uuid.UUID, amount: Decimal, request_id: uuid.UUID,
-    admin_id: uuid.UUID | None, context: RequestContext | None = None,
+    admin_id: uuid.UUID | None, to_usd: ToUsd | None = None, context: RequestContext | None = None,
 ) -> BillingPayment:
     currency = await pricing_currency(db)
     try:
@@ -87,10 +94,16 @@ async def manual_topup(
             raise ConflictError("This top-up reference has already been used.")
         return previous
 
+    if currency == "USD":
+        amount_usd = value
+    elif to_usd is not None:
+        amount_usd = await to_usd(value, currency)
+    else:
+        raise ValidationFailedError(f"A top-up in {currency} needs an exchange rate.")
     now = datetime.now(UTC)
     payment = BillingPayment(
         user_id=user_id, reference=reference, kind="manual_topup", label="Manual top-up",
-        amount=value, currency=currency, status="RECEIVED", received_by=admin_id,
+        amount=value, currency=currency, amount_usd=amount_usd, status="RECEIVED", received_by=admin_id,
         created_at=now, updated_at=now, received_at=now, timezone="UTC",
     )
     db.add(payment)
@@ -98,7 +111,7 @@ async def manual_topup(
         db, "billing.manual_topup", actor_id=admin_id, actor_type="user" if admin_id else "system",
         resource_type="user", resource_id=user_id, context=context,
         details={"reference": reference, "amount": f"{value:.2f}", "currency": currency,
-                 "created_at": now.isoformat(), "timezone": "UTC"},
+                 "amount_usd": str(amount_usd), "created_at": now.isoformat(), "timezone": "UTC"},
     )
     await db.flush()
     return payment

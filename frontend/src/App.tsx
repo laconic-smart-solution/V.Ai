@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router';
 import { isApiError } from '@/api/client';
 import { AuthProvider } from '@/auth/AuthProvider';
+import { MoneyProvider } from '@/lib/money';
 import { router } from '@/routes';
 import { applyAppSettings, useSettingsStore } from '@/stores/settings';
 import { applyThemeToDom, useUiStore } from '@/stores/ui';
@@ -41,7 +42,9 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RouterProvider router={router} />
+        <MoneyProvider>
+          <RouterProvider router={router} />
+        </MoneyProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

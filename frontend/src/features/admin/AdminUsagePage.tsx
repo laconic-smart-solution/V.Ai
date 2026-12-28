@@ -1,16 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Info } from 'lucide-react';
 import { useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { adminApi } from '@/api/endpoints';
 import { useI18n } from '@/i18n';
 import { queryKeys } from '@/api/queryKeys';
@@ -18,9 +8,12 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SelectNative } from '@/components/ui/select-native';
-import { formatEstimatedUsd, formatNumber } from '@/lib/utils';
+import { formatNumber } from '@/lib/utils';
+import { UsageChart } from '@/features/usage/UsageChart';
+import { useMoney } from '@/lib/money';
 
 export function AdminUsagePage() {
+  const money = useMoney();
   const { t } = useI18n();
   const [days, setDays] = useState(30);
 
@@ -42,7 +35,7 @@ export function AdminUsagePage() {
   const chartData = d.daily.map((p) => ({
     day: p.day,
     tokens: p.input_tokens + p.output_tokens,
-    estimatedUsd: Number.parseFloat(p.estimated_cost_usd) || 0,
+    usd: Number.parseFloat(p.estimated_cost_usd) || 0,
   }));
 
   return (
@@ -71,7 +64,7 @@ export function AdminUsagePage() {
           <CardHeader className="pb-2">
             <CardDescription>Total Estimated Cost</CardDescription>
             <CardTitle className="text-2xl">
-              {formatEstimatedUsd(d.totals.estimated_cost_usd)}
+              {money.cost(d.totals.estimated_cost_usd)}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
@@ -121,31 +114,7 @@ export function AdminUsagePage() {
               No daily usage recorded yet.
             </div>
           ) : (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                  <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    tickFormatter={(v: number) => `$${v.toFixed(2)}`}
-                    tick={{ fontSize: 11 }}
-                  />
-                  <Tooltip />
-                  <Legend />
-                  <Bar yAxisId="left" dataKey="tokens" name="Tokens" fill="#8f80ff" radius={[6, 6, 0, 0]} />
-                  <Bar
-                    yAxisId="right"
-                    dataKey="estimatedUsd"
-                    name="Estimated USD"
-                    fill="#4b4e5c"
-                    radius={[6, 6, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <UsageChart days={chartData} />
           )}
         </CardContent>
       </Card>
@@ -182,7 +151,7 @@ export function AdminUsagePage() {
                         </td>
                         <td className="py-2 text-right font-mono">{u.api_requests}</td>
                         <td className="py-2 text-right font-mono font-medium">
-                          {formatEstimatedUsd(u.estimated_cost_usd)}
+                          {money.cost(u.estimated_cost_usd)}
                         </td>
                       </tr>
                     ))}
@@ -221,7 +190,7 @@ export function AdminUsagePage() {
                         </td>
                         <td className="py-2 text-right font-mono">{m.api_requests}</td>
                         <td className="py-2 text-right font-mono font-medium">
-                          {formatEstimatedUsd(m.estimated_cost_usd)}
+                          {money.cost(m.estimated_cost_usd)}
                         </td>
                       </tr>
                     ))}

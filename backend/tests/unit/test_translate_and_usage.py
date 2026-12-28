@@ -45,6 +45,16 @@ def test_translation_flow(tmp_path):
     assert done[0][0] == "session_completed" and done[0][1]["num_turns"] == 2
 
 
+def test_a_picture_is_named_instead_of_saved(tmp_path):
+    t = MessageTranslator(tmp_path)
+    picture = [{"type": "image", "source": {"type": "base64", "data": "AAAA"}}]
+    for tool_id, path in (("in", tmp_path / "a" / "shot.png"), ("out", tmp_path.parent / "shot.png")):
+        t.translate(AssistantMessage([ToolUseBlock(tool_id, "Read", {"file_path": str(path)})], "m"))
+    inside, outside = (t.translate(UserMessage([ToolResultBlock(i, picture)]))[0][1] for i in ("in", "out"))
+    assert (inside["content"], inside["image_path"]) == ("[image]", "a/shot.png")
+    assert outside["content"] == "[image]" and "image_path" not in outside
+
+
 def test_file_changed_outside_project_not_reported(tmp_path):
     t = MessageTranslator(tmp_path / "p")
     t.translate(AssistantMessage([ToolUseBlock("a", "Edit", {"file_path": str(tmp_path / "elsewhere.py")})], "m"))

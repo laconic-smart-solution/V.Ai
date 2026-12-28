@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/i18n';
 import { CURRENCIES, normalizeCurrency, replaceCurrencyCode } from '@/lib/currency';
+import { EXCHANGE_RATE_KEY } from '@/lib/money';
 import { openExternalLink, pricingUrl } from '@/lib/externalLinks';
 import { useUiStore } from '@/stores/ui';
 
@@ -292,6 +293,7 @@ function PlansEditor({ saved }: { saved: PricingContent }) {
     },
     onSuccess: (next) => {
       queryClient.setQueryData(queryKeys.pricing, next);
+      void queryClient.invalidateQueries({ queryKey: EXCHANGE_RATE_KEY });
       discard('page');
       discard('enterprise');
       discard('credit');

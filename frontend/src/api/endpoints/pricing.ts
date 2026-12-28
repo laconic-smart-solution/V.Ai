@@ -73,7 +73,17 @@ export type PricingContent = {
 
 export type PricingSection = keyof PricingContent;
 
+export type ExchangeRate = {
+  currency: string;
+  /** Units of `currency` for 1 USD. Null without a rate, and missing on older servers. */
+  per_usd?: string | null;
+};
+
 export const pricingApi = {
+  /** Older servers do not have this, and then money is shown in USD. */
+  exchangeRate() {
+    return apiFetch<ExchangeRate>('/billing/exchange-rate', { timeoutMs: 15_000, suppressGlobalError: true });
+  },
   get() {
     return apiFetch<PricingContent>('/pricing');
   },

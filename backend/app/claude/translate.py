@@ -116,8 +116,11 @@ class MessageTranslator:
             name, tool_input = self.tools.pop(block.tool_use_id, ("unknown", {}))
             text = redact(_tool_result_text(block.content), max_str=MAX_TOOL_RESULT_CHARS)
             failed = bool(block.is_error)
-            out.append((EventType.TOOL_RESULT, {"tool_use_id": block.tool_use_id, "name": name,
-                                                "is_error": failed, "content": text}))
+            result = {"tool_use_id": block.tool_use_id, "name": name, "is_error": failed, "content": text}
+            # The picture itself is not saved. The chat loads it from the project.
+            if name == "Read" and text.strip() == "[image]" and (image := self._rel(str(tool_input.get("file_path")))):
+                result["image_path"] = image
+            out.append((EventType.TOOL_RESULT, result))
             out.append((EventType.TOOL_STATUS, {"tool_use_id": block.tool_use_id, "name": name,
                                                 "status": "failed" if failed else "completed"}))
             if name in FILE_TOOLS and not failed:

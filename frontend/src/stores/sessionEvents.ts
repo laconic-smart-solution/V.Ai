@@ -443,6 +443,7 @@ export interface MergedToolItem {
   input: Record<string, unknown>;
   status: 'running' | 'completed' | 'failed';
   result?: string;
+  imagePath?: string;
   isError?: boolean;
   createdAt: string;
   parentToolUseId?: string | null;
@@ -584,6 +585,7 @@ export function buildTimeline(
         appendToTarget(toolItem, d.parent_tool_use_id);
       }
       toolItem.result = d.content;
+      if (d.image_path) toolItem.imagePath = d.image_path;
       toolItem.isError = Boolean(d.is_error);
       if (d.is_error) {
         toolItem.status = 'failed';

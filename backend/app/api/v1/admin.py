@@ -23,6 +23,7 @@ from app.audit.service import record_audit
 from app.billing.catalog import CREDIT_MAX, CREDIT_MIN
 from app.billing.checkout import CheckoutService
 from app.billing.credits import credit_balance, manual_topup
+from app.billing.exchange import usd_value
 from app.billing.payni import PayniClient
 from app.core.errors import NotFoundError
 from app.models import (
@@ -97,6 +98,7 @@ def _checkout(container: ContainerDep) -> CheckoutService:
         settings.payni_base_url,
         settings.payni_app_id,
         settings.payni_app_secret.get_secret_value(),
+        fx_api_code=settings.payni_fx_api_code.get_secret_value(),
     )
     return CheckoutService(container.broker, payni, settings.payni_currency)
 
@@ -204,10 +206,14 @@ async def admin_user_payments(
 @router.post("/users/{user_id}/manual-topups", response_model=BillingPaymentOut,
              summary="Add credit to a user's account")
 async def admin_manual_topup(
-    user_id: uuid.UUID, body: ManualTopUpIn, db: DbDep, actor: UsersWriter, ctx: CtxDep,
+    user_id: uuid.UUID, body: ManualTopUpIn, db: DbDep, container: ContainerDep, actor: UsersWriter, ctx: CtxDep,
 ) -> BillingPaymentOut:
+    async def to_usd(amount: Decimal, currency: str) -> Decimal:
+        return await usd_value(container.broker, _checkout(container).payni, amount, currency)
+
     payment = await manual_topup(
-        db, user_id=user_id, amount=body.amount, request_id=body.request_id, admin_id=actor.id, context=ctx,
+        db, user_id=user_id, amount=body.amount, request_id=body.request_id, admin_id=actor.id,
+        to_usd=to_usd, context=ctx,
     )
     return _payment_out(payment)
 

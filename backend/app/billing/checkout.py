@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing.catalog import credit_charge, token_charge
 from app.billing.currency import normalize_currency
-from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate, to_thb
+from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate, to_thb, usd_value
 from app.billing.payni import PayniClient
 from app.billing.pricing import check_credit_limits, load_pricing, plan_charge
 from app.core.errors import NotFoundError, ServiceUnavailableError, ValidationFailedError
@@ -61,6 +61,8 @@ class CheckoutService:
             raise ValidationFailedError(str(exc)) from exc
         reference = f"lcx-{uuid.uuid4().hex[:16]}"
         callback = _callback(return_url, origin, reference)
+        # Credit pays for usage, which is counted in USD. Fixing the value now keeps later rates out of it.
+        amount_usd = await usd_value(self.broker, self.payni, amount, currency) if kind == "credit" else None
         # Payni gets THB. The payment itself stays in the page currency, because credit is counted in it.
         pay_amount, pay_currency = amount, currency
         if self.payni.has_rates and currency != SETTLEMENT_CURRENCY:
@@ -94,6 +96,7 @@ class CheckoutService:
                     label=label,
                     amount=amount,
                     currency=currency,
+                    amount_usd=amount_usd,
                     status="PENDING",
                 )
             )
@@ -165,6 +168,8 @@ class CheckoutService:
             return payment
         if payment.status != "PAID":
             raise ValidationFailedError("This payment is not paid yet.")
+        if payment.amount_usd is None:
+            payment.amount_usd = await usd_value(self.broker, self.payni, payment.amount, payment.currency)
         payment.status = "RECEIVED"
         payment.received_at = datetime.now(UTC)
         payment.received_by = admin_id

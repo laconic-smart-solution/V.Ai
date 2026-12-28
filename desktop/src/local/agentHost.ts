@@ -551,7 +551,10 @@ async function handlePrompt(
                 ? block.content
                 : Array.isArray(block.content)
                   ? block.content
-                      .map((c: Record<string, unknown>) => (typeof c.text === 'string' ? c.text : JSON.stringify(c)))
+                      // A picture is far too long to save as text. The chat shows it from its file.
+                      .map((c: Record<string, unknown>) =>
+                        typeof c.text === 'string' ? c.text : c.type === 'image' ? '[image]' : JSON.stringify(c),
+                      )
                       .join('\n')
                   : JSON.stringify(block.content ?? '');
             emitEvent(

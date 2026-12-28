@@ -6,7 +6,9 @@ import { groupChatTimeline } from './editSummary';
 import { type MessageActions, MessageActionsContext } from './messageActions';
 import { finishedReplies, messageKey } from './messageText';
 import { placeTaskLists } from './taskList';
+import { StepsCard } from './StepsCard';
 import { TaskListCard } from './TaskListCard';
+import { groupSteps } from './toolSteps';
 
 const NO_ACTIONS: MessageActions = {};
 
@@ -41,7 +43,7 @@ export function ChatTimeline({
   /** Claude is still working on the newest turn. */
   running?: boolean;
   card?: TimelineCard | null;
-} & Omit<ChatEventItemProps, 'item'>) {
+} & Omit<ChatEventItemProps, 'item' | 'active'>) {
   const context = useMemo(() => {
     const last = items.findLast(
       (item) =>
@@ -61,16 +63,24 @@ export function ChatTimeline({
 
   return (
     <MessageActionsContext value={context}>
-      {placeTaskLists(groupChatTimeline(items)).map((item) =>
+      {groupSteps(placeTaskLists(groupChatTimeline(items))).map((item) =>
         item.kind === 'tasks' ? (
           <TaskListCard key={item.key} intro={item.intro} steps={item.steps} active={item.active} />
         ) : item.kind === 'edits' ? (
           <EditedFilesCard key={item.key} tools={item.tools} onOpenFile={onOpenFile} />
+        ) : item.kind === 'steps' ? (
+          <StepsCard
+            key={item.key}
+            item={item}
+            active={running}
+            renderStep={(step) => <ChatEventItem item={step} active={running} onOpenFile={onOpenFile} />}
+          />
         ) : (
           <Fragment key={item.key}>
             {cardAbove === item.key && card?.node}
             <ChatEventItem
               item={item}
+              active={running}
               onOpenFile={onOpenFile}
               projectId={projectId}
               pendingApprovals={pendingApprovals}

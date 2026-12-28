@@ -22,6 +22,8 @@ class BillingPayment(UUIDPk, Timestamps, Base):
     label: Mapped[str] = mapped_column(String(200))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(String(8))
+    # Worth in USD when it was made, because usage is counted in USD. Null on older rows.
+    amount_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
     status: Mapped[str] = mapped_column(String(20), index=True)
     # Oracle DATE columns do not retain the UTC offset of the submitted time.
     timezone: Mapped[str | None] = mapped_column(String(64))

@@ -1,146 +1,116 @@
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  ExternalLink,
-  FileEdit,
-  FileSearch,
-  Layers,
-  Loader2,
-  Terminal,
-  Wrench,
-  XCircle,
-} from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useChatPreview } from '@/features/preview/ChatPreviewContext';
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { MergedToolItem, TimelineItem } from '@/stores/sessionEvents';
-
-const COMPACT_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'TodoWrite', 'WebSearch', 'WebFetch']);
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
-const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-
-function extractFilePath(input: Record<string, unknown>): string | null {
-  const candidate = input.file_path ?? input.path ?? input.notebook_path;
-  return typeof candidate === 'string' && candidate.trim() ? candidate : null;
-}
+import { ImageLightbox } from './ImageLightbox';
+import { hasFailed, isAgentTool, isEditingTool, isShellTool, toolFilePath, toolLabel, toolOutput } from './toolSteps';
 
 export interface ToolCardProps {
   tool: MergedToolItem;
+  /** False once the turn ended, so a step that never reported back stops spinning. */
+  active?: boolean;
   onOpenFile?: (path: string) => void;
   renderChildItem?: (item: TimelineItem) => React.ReactNode;
 }
 
-export function ToolCard({ tool, onOpenFile, renderChildItem }: ToolCardProps) {
-  const isCompact = COMPACT_TOOLS.has(tool.name);
-  const isShell = SHELL_TOOLS.has(tool.name);
-  const isEdit = EDIT_TOOLS.has(tool.name);
-  const isTask = tool.name === 'Task';
-  const failed = tool.status === 'failed' || Boolean(tool.isError);
+function ToolImage({ id, path }: { id: string; path: string }) {
+  const { t } = useI18n();
+  const { loadImage } = useChatPreview();
+  const [open, setOpen] = useState(false);
+  const name = path.split(/[\\/]/).pop() || path;
+  const { data, isError } = useQuery({
+    queryKey: ['tool-image', id, path],
+    queryFn: () => loadImage!(path),
+    enabled: Boolean(loadImage),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!loadImage || isError) return <p className="text-muted-foreground">{t('steps.noImage')}</p>;
+  if (!data) return <div className="h-40 animate-pulse rounded-md bg-muted/60 motion-reduce:animate-none" />;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t('steps.viewImage', { name })}
+        onClick={() => setOpen(true)}
+        className="block cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <img src={data} alt={name} className="max-h-72 max-w-full rounded-md border border-border object-contain" />
+      </button>
+      <ImageLightbox src={data} alt={name} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
 
-  // Completed and running tools stay one line, including after the chat is reopened.
-  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  const expanded = userExpanded ?? failed;
+/** One thing Claude did, as one line. Opening it shows the command, the change or the output. */
+export function ToolCard({ tool, active = true, onOpenFile, renderChildItem }: ToolCardProps) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const isShell = isShellTool(tool);
+  const isEdit = isEditingTool(tool);
+  const isAgent = isAgentTool(tool);
+  const failed = hasFailed(tool);
+  const running = active && tool.status === 'running';
 
-  const filePath = extractFilePath(tool.input);
+  const filePath = toolFilePath(tool.input);
   const command = typeof tool.input.command === 'string' ? tool.input.command : null;
   const oldStr = typeof tool.input.old_string === 'string' ? tool.input.old_string : null;
   const newStr = typeof tool.input.new_string === 'string' ? tool.input.new_string : null;
-
-  const statusIcon =
-    tool.status === 'running' ? (
-      <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500" aria-label="Running" />
-    ) : tool.status === 'failed' || tool.isError ? (
-      <XCircle className="h-3.5 w-3.5 text-destructive" aria-label="Failed" />
-    ) : (
-      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" aria-label="Completed" />
-    );
-
-  const toolIcon = isShell ? (
-    <Terminal className="h-3.5 w-3.5 text-amber-500" />
-  ) : isEdit ? (
-    <FileEdit className="h-3.5 w-3.5 text-sky-500" />
-  ) : isCompact ? (
-    <FileSearch className="h-3.5 w-3.5 text-muted-foreground" />
-  ) : isTask ? (
-    <Layers className="h-3.5 w-3.5 text-purple-500" />
-  ) : (
-    <Wrench className="h-3.5 w-3.5 text-muted-foreground" />
-  );
-
-  const summary = command
-    ? command
-    : filePath
-      ? filePath
-      : typeof tool.input.pattern === 'string'
-        ? `${tool.input.pattern}${tool.input.path ? ` in ${String(tool.input.path)}` : ''}`
-        : typeof tool.input.description === 'string'
-          ? tool.input.description
-          : '';
+  const output = tool.result === undefined ? null : toolOutput(tool.result);
+  const imagePath = tool.imagePath ?? (tool.name === 'Read' ? filePath : null);
+  const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <div
-      className={cn(
-        'rounded-lg text-xs',
-        tool.isError || tool.status === 'failed'
-          ? 'bg-destructive/5'
-          : 'bg-transparent',
-      )}
-    >
-      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+    <div className="text-[13px]">
+      <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => setUserExpanded((open) => !(open ?? failed))}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-3 py-2 text-left text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          {running && (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           )}
-          {toolIcon}
-          <span className="font-semibold text-foreground">{tool.name}</span>
-          {summary && (
-            <span className="truncate font-mono text-[11px] text-muted-foreground">{summary}</span>
-          )}
+          <span className="truncate">{toolLabel(tool, running, t)}</span>
+          {failed && <span className="shrink-0 text-xs text-destructive">{t('steps.failed')}</span>}
+          <Chevron className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isEdit && filePath && onOpenFile && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="h-6 px-1.5 text-[11px]"
-              onClick={() => onOpenFile(filePath)}
-            >
-              <ExternalLink className="h-3 w-3" />
-              Open
-            </Button>
-          )}
-          {isTask && tool.children.length > 0 && (
-            <Badge variant="secondary" className="text-[10px]">
-              {tool.children.length} steps
-            </Badge>
-          )}
-          {statusIcon}
-        </div>
+        {isAgent && tool.children.length > 0 && (
+          <Badge variant="secondary" className="mr-2 text-[10px]">
+            {tool.children.length} steps
+          </Badge>
+        )}
+        {isEdit && filePath && onOpenFile && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="mr-2 h-6 px-1.5 text-[11px]"
+            onClick={() => onOpenFile(filePath)}
+          >
+            <ExternalLink className="h-3 w-3" />
+            Open
+          </Button>
+        )}
       </div>
 
       {expanded && (
-        <div className="space-y-2 border-t border-border/70 px-2.5 py-2">
-          {/* Shell command */}
+        <div className="space-y-2 px-3 pb-3 text-xs">
           {isShell && command && (
-            <div className="rounded bg-[#0d1117] px-2.5 py-1.5 font-mono text-[11px] text-slate-100">
-              <span className="select-none text-emerald-400">$ </span>
-              <span className="break-all">{command}</span>
-            </div>
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/60 p-2.5 font-mono text-[11px] text-foreground">
+              <span className="select-none text-muted-foreground">$ </span>
+              {command}
+            </pre>
           )}
 
-          {/* Edit old_string / new_string diff */}
           {isEdit && (oldStr !== null || newStr !== null) && (
-            <div className="overflow-x-auto rounded border border-border font-mono text-[11px]">
+            <div className="overflow-x-auto rounded-md border border-border font-mono text-[11px]">
               {oldStr !== null && (
                 <div className="bg-red-500/10 px-2 py-1 text-red-700 dark:text-red-300">
                   {oldStr.split('\n').map((line, i) => (
@@ -162,33 +132,38 @@ export function ToolCard({ tool, onOpenFile, renderChildItem }: ToolCardProps) {
             </div>
           )}
 
-          {/* Unknown / generic tool input JSON */}
-          {!isShell && !isEdit && !isTask && Object.keys(tool.input).length > 0 && (
-            <pre className="max-h-40 overflow-auto rounded bg-muted/60 p-2 font-mono text-[11px] text-muted-foreground">
+          {/* A read shows its file; the other tools show what they were asked. */}
+          {tool.name === 'Read' && filePath && (
+            <p className="break-all font-mono text-[11px] text-muted-foreground">{filePath}</p>
+          )}
+          {!isShell && !isEdit && !isAgent && tool.name !== 'Read' && Object.keys(tool.input).length > 0 && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/60 p-2.5 font-mono text-[11px] text-muted-foreground">
               {JSON.stringify(tool.input, null, 2)}
             </pre>
           )}
 
-          {/* Nested sub-agent children under Task */}
-          {isTask && tool.children.length > 0 && renderChildItem && (
-            <div className="space-y-2 border-l-2 border-purple-500/40 pl-3">
+          {isAgent && tool.children.length > 0 && renderChildItem && (
+            <div className="border-l-2 border-border pl-2">
               {tool.children.map((child) => (
                 <div key={child.key}>{renderChildItem(child)}</div>
               ))}
             </div>
           )}
 
-          {/* Tool output */}
-          {tool.result !== undefined && (
+          {output?.image &&
+            (imagePath ? (
+              <ToolImage id={tool.tool_use_id} path={imagePath} />
+            ) : (
+              <p className="text-muted-foreground">{t('steps.noImage')}</p>
+            ))}
+          {output && (output.text || !output.image) && (
             <pre
               className={cn(
-                'max-h-56 overflow-auto whitespace-pre-wrap break-words rounded p-2 font-mono text-[11px]',
-                tool.isError
-                  ? 'bg-destructive/10 text-destructive'
-                  : 'bg-muted/60 text-foreground',
+                'max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md p-2.5 font-mono text-[11px]',
+                failed ? 'bg-destructive/10 text-destructive' : 'bg-muted/60 text-foreground',
               )}
             >
-              {tool.result || '(empty output)'}
+              {output.text || t('steps.noOutput')}
             </pre>
           )}
         </div>

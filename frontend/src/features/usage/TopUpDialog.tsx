@@ -12,10 +12,11 @@ import {
 } from '@/components/ui/dialog';
 import { useI18n } from '@/i18n';
 import { openExternalLink, pricingUrl } from '@/lib/externalLinks';
-import { formatCreditUsd } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui';
+import { useMoney } from '@/lib/money';
 
 export function TopUpDialog() {
+  const money = useMoney();
   const { t } = useI18n();
   const open = useUiStore((s) => s.topUpOpen);
   const setOpen = useUiStore((s) => s.setTopUpOpen);
@@ -37,7 +38,7 @@ export function TopUpDialog() {
         <div className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
           <span className="text-sm text-muted-foreground">{t('topUp.balance')}</span>
           <span className="text-xl font-semibold tabular-nums">
-            {formatCreditUsd(credit.data?.credit_balance_usd)}
+            {money.balance(credit.data?.credit_balance_usd)}
           </span>
         </div>
         {topUpUrl && <p className="text-xs text-muted-foreground">{t('topUp.confirmNote')}</p>}

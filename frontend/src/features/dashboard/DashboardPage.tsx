@@ -36,11 +36,11 @@ import { isOnThisDevice } from '@/lib/sessionList';
 import {
   formatBytes,
   formatDateTime,
-  formatEstimatedUsd,
   formatNumber,
   formatRelativeTime,
 } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui';
+import { useMoney } from '@/lib/money';
 
 
 interface StatTileProps {
@@ -65,6 +65,7 @@ function StatTile({ icon: Icon, label, value, format, sub }: StatTileProps) {
 }
 
 export function DashboardPage() {
+  const money = useMoney();
   const { t } = useI18n();
   const { can } = useAuth();
   const queryClient = useQueryClient();
@@ -249,7 +250,7 @@ export function DashboardPage() {
           icon={Coins}
           label={t('home.month')}
           value={Number(usageQuery.data?.month_to_date.estimated_cost_usd ?? 0)}
-          format={(n) => `$${n.toFixed(2)}`}
+          format={(n) => money.balance(n)}
           sub={budget ? t('home.budgetOf', { pct: (budget.used_ratio * 100).toFixed(1) }) : t('home.loading')}
         />
         <StatTile
@@ -378,8 +379,8 @@ export function DashboardPage() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Monthly budget (estimated)</span>
                     <span className="font-medium">
-                      {formatEstimatedUsd(usageQuery.data.budget.month_to_date_estimated_usd)} /{' '}
-                      {formatEstimatedUsd(usageQuery.data.budget.monthly_budget_usd)} (
+                      {money.cost(usageQuery.data.budget.month_to_date_estimated_usd)} /{' '}
+                      {money.balance(usageQuery.data.budget.monthly_budget_usd)} (
                       {(usageQuery.data.budget.used_ratio * 100).toFixed(1)}%)
                     </span>
                   </div>
@@ -404,7 +405,7 @@ export function DashboardPage() {
                   <div className="rounded-lg border border-border bg-muted p-3 transition-colors hover:border-input">
                     <div className="text-muted-foreground">Today (est.)</div>
                     <div className="mt-0.5 font-display text-xl font-semibold">
-                      {formatEstimatedUsd(usageQuery.data.today.estimated_cost_usd)}
+                      {money.cost(usageQuery.data.today.estimated_cost_usd)}
                     </div>
                     <div className="text-[11px] text-muted-foreground">
                       {formatNumber(
@@ -416,7 +417,7 @@ export function DashboardPage() {
                   <div className="rounded-lg border border-border bg-muted p-3 transition-colors hover:border-input">
                     <div className="text-muted-foreground">Month to date (est.)</div>
                     <div className="mt-0.5 font-display text-xl font-semibold">
-                      {formatEstimatedUsd(usageQuery.data.month_to_date.estimated_cost_usd)}
+                      {money.cost(usageQuery.data.month_to_date.estimated_cost_usd)}
                     </div>
                     <div className="text-[11px] text-muted-foreground">
                       {formatNumber(
@@ -538,7 +539,7 @@ export function DashboardPage() {
                             <span>·</span>
                             <span>{isLocal ? 'On this computer' : `${session.turn_count} turns`}</span>
                             <span>·</span>
-                            <span>{formatEstimatedUsd(session.estimated_cost_usd)} est.</span>
+                            <span>{money.cost(session.estimated_cost_usd)} est.</span>
                           </div>
                         </div>
                         <StatusBadge status={session.status} />

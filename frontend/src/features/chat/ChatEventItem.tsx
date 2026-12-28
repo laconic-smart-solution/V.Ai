@@ -1,7 +1,6 @@
 import {
   AlertOctagon,
   AlertTriangle,
-  Brain,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -13,7 +12,8 @@ import {
 import { useState } from 'react';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
-import { formatDurationMs, formatEstimatedUsd, formatNumber } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import { formatDurationMs, formatNumber } from '@/lib/utils';
 import type {
   AssistantMessageData,
   ErrorEventData,
@@ -28,6 +28,7 @@ import type {
 } from '@/realtime/types';
 import { ApprovalDialog } from '@/features/approvals/ApprovalDialog';
 import type { PendingApproval, TimelineItem } from '@/stores/sessionEvents';
+import { useMoney } from '@/lib/money';
 import { MarkdownMessage } from './MarkdownMessage';
 import { MessageMenu } from './MessageMenu';
 import { isTaskListTool } from './taskList';
@@ -35,20 +36,23 @@ import { ToolCard } from './ToolCard';
 import { SentAttachments } from './attachments';
 
 function ThinkingBlock({ text, live = false }: { text: string; live?: boolean }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-md text-xs text-muted-foreground">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-1.5 px-1 py-1.5 text-left text-muted-foreground hover:text-foreground cursor-pointer"
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted-foreground hover:text-foreground cursor-pointer"
       >
+        <span className={live ? 'animate-pulse motion-reduce:animate-none' : undefined}>
+          {t(live ? 'steps.thinking' : 'steps.thought')}
+        </span>
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        <Brain className={`h-3.5 w-3.5 text-purple-400 ${live ? 'animate-pulse' : ''}`} />
-        <span className="font-medium">{live ? 'Thinking' : 'Thought briefly'}</span>
       </button>
       {open && text && (
-        <div className="px-1 pb-2 whitespace-pre-wrap text-[13px] leading-6 text-muted-foreground">
+        <div className="px-3 pb-2 whitespace-pre-wrap text-[13px] leading-6 text-muted-foreground">
           {text}
           {live && (
             <span
@@ -64,6 +68,8 @@ function ThinkingBlock({ text, live = false }: { text: string; live?: boolean })
 
 export interface ChatEventItemProps {
   item: TimelineItem;
+  /** Claude is still working, so a step without a result is running. */
+  active?: boolean;
   onOpenFile?: (path: string) => void;
   /** Server project of the session, used to show image attachments. */
   projectId?: string;
@@ -74,20 +80,23 @@ export interface ChatEventItemProps {
 
 export function ChatEventItem({
   item,
+  active,
   onOpenFile,
   projectId,
   pendingApprovals,
   submittingApproval,
   onDecideApproval,
 }: ChatEventItemProps) {
+  const money = useMoney();
   if (item.kind === 'tool') {
     // A helper agent's own list is noise here; the main list is drawn by ChatTimeline.
     if (isTaskListTool(item)) return null;
     return (
       <ToolCard
         tool={item}
+        active={active}
         onOpenFile={onOpenFile}
-        renderChildItem={(child) => <ChatEventItem item={child} onOpenFile={onOpenFile} />}
+        renderChildItem={(child) => <ChatEventItem item={child} active={active} onOpenFile={onOpenFile} />}
       />
     );
   }
@@ -256,7 +265,7 @@ export function ChatEventItem({
           </span>
           <span>·</span>
           <span className="font-medium text-foreground">
-            {formatEstimatedUsd(d.estimated_cost_usd)} estimated
+            {money.cost(d.estimated_cost_usd)} estimated
           </span>
         </div>
       );
@@ -287,7 +296,7 @@ export function ChatEventItem({
             Turn finished
             {d.duration_ms != null ? ` in ${formatDurationMs(d.duration_ms)}` : ''}
             {d.estimated_cost_usd != null
-              ? ` · ${formatEstimatedUsd(d.estimated_cost_usd)} est.`
+              ? ` · ${money.cost(d.estimated_cost_usd)} est.`
               : ''}
           </span>
           <div className="h-px flex-1 bg-border" />

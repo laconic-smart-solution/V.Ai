@@ -71,6 +71,8 @@ export interface ToolResultData {
   name?: string;
   is_error?: boolean;
   content: string;
+  /** Project path of the picture a Read returned (server chats). */
+  image_path?: string | null;
   parent_tool_use_id?: string | null;
 }
 

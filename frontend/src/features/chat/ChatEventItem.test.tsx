@@ -96,7 +96,7 @@ describe('ChatEventItem rendering across event types and fixtures', () => {
     expect(screen.getByText(/Turn finished/i)).toBeInTheDocument();
   });
 
-  it('renders denied Bash tool card with error output', () => {
+  it('renders denied Bash tool card with error output', async () => {
     const items = buildTimeline(bashDenied as unknown as SessionEventEnvelope[], {});
     render(
       <div>
@@ -105,6 +105,8 @@ describe('ChatEventItem rendering across event types and fixtures', () => {
         ))}
       </div>,
     );
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Failed/ }));
     expect(screen.getAllByText(/python scripts\/migrate.py --apply/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Permission denied by developer/)).toBeInTheDocument();
   });
@@ -137,11 +139,11 @@ describe('ChatEventItem rendering across event types and fixtures', () => {
         ))}
       </div>,
     );
-    expect(screen.getByText('Task')).toBeInTheDocument();
+    expect(screen.getByText('Inspect error handlers')).toBeInTheDocument();
     expect(screen.getByText('2 steps')).toBeInTheDocument();
     expect(screen.queryByText(/Resorce not found/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Task/i }));
-    await user.click(screen.getByRole('button', { name: /src\/errors.py/i }));
+    await user.click(screen.getByRole('button', { name: 'Inspect error handlers' }));
+    await user.click(screen.getByRole('button', { name: 'Edited errors.py' }));
     expect(screen.getByText(/Resorce not found/)).toBeInTheDocument();
     expect(screen.getByText(/Resource not found/)).toBeInTheDocument();
   });
@@ -205,8 +207,8 @@ describe('ChatEventItem rendering across event types and fixtures', () => {
         ))}
       </div>,
     );
-    expect(screen.getByText('ToolSearch')).toBeInTheDocument();
-    expect(screen.getByText('WebSearch')).toBeInTheDocument();
+    expect(screen.getByText('Used ToolSearch')).toBeInTheDocument();
+    expect(screen.getByText('Searched the web for Zenichub coworking space website')).toBeInTheDocument();
     expect(screen.queryByText(/tool_reference/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Web search results for query/)).not.toBeInTheDocument();
   });
