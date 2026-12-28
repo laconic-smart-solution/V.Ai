@@ -10,9 +10,7 @@ import {
   GitBranch,
   Laptop,
   PanelRightOpen,
-  Pause,
   RefreshCw,
-  Send,
   ShieldAlert,
 } from 'lucide-react';
 import {
@@ -45,6 +43,7 @@ import {
 } from '@/features/chat/attachments';
 import { ChaptersMenu } from '@/features/chat/ChaptersMenu';
 import { ChatTimeline } from '@/features/chat/ChatTimeline';
+import { SendButton } from '@/features/chat/SendButton';
 import { newestUserMessage } from '@/features/chat/messageText';
 import { ModelSwitcher } from '@/features/chat/ModelPicker';
 import { modelLabel } from '@/features/chat/models';
@@ -1118,7 +1117,7 @@ export function LocalSessionPage() {
                       {pendingApprovals.length} pending
                     </Badge>
                   )}
-                  <StatusBadge status={effectiveStatus} />
+                  {(effectiveStatus === 'STOPPED' || effectiveStatus === 'FAILED') && <StatusBadge status={effectiveStatus} />}
                   {localAgent && hostState !== 'connected' && !isStopped && (
                     <Button
                       type="button"
@@ -1130,24 +1129,10 @@ export function LocalSessionPage() {
                       Reconnect
                     </Button>
                   )}
-                  {localAgent && isRunning && hostState === 'connected' && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() => void handleInterrupt()}
-                    >
-                      <Pause className="h-3 w-3" />
-                      Interrupt
-                    </Button>
-                  )}
-                  <Button
-                    type="submit"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    aria-label="Send message"
+                  <SendButton
+                    running={Boolean(localAgent) && isRunning && hostState === 'connected'}
+                    hasDraft={Boolean(prompt.trim()) || attach.items.length > 0}
                     disabled={
-                      (!prompt.trim() && attach.items.length === 0) ||
                       !localAgent ||
                       hostState !== 'connected' ||
                       isStopped ||
@@ -1155,9 +1140,9 @@ export function LocalSessionPage() {
                       switchModel.isPending ||
                       Boolean(activeApproval)
                     }
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
+                    onSend={() => void handleSend()}
+                    onStop={() => void handleInterrupt()}
+                  />
                 </div>
               </div>
             </div>

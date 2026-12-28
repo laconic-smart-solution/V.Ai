@@ -153,6 +153,14 @@ describe('Local Claude Code UI', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Using WebSearch')).toBeInTheDocument();
+    // While Claude works the one button stops it; with a new message typed it sends.
+    const composer = await screen.findByRole('textbox', { name: 'Prompt message' });
+    await user.click(await screen.findByRole('button', { name: 'Stop' }));
+    expect(window.laconicDesktop!.localAgent!.interrupt).toHaveBeenCalledWith('demo');
+    await user.type(composer, 'next');
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    await user.clear(composer);
     act(() => {
       emit('result', 'tool_result', { tool_use_id: 't', content: 'search results' });
       emit('text', 'text_delta', { text: 'Partial answer' });
@@ -168,8 +176,8 @@ describe('Local Claude Code UI', () => {
     await user.click(screen.getByText('Open chat'));
     expect(await screen.findByText('Here is the website.')).toBeInTheDocument();
     expect(screen.queryByText('Partial answer')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Interrupt' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('COMPLETED')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     expect(useSessionEventsStore.getState().sessions.demo?.totalOutputTokens).toBe(901);
   });
 

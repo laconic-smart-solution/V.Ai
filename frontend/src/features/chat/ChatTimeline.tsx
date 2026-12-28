@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useMemo } from 'react';
+import { useI18n } from '@/i18n';
 import type { TimelineItem } from '@/stores/sessionEvents';
 import { ChatEventItem, type ChatEventItemProps } from './ChatEventItem';
 import { EditedFilesCard } from './EditedFilesCard';
@@ -44,6 +45,7 @@ export function ChatTimeline({
   running?: boolean;
   card?: TimelineCard | null;
 } & Omit<ChatEventItemProps, 'item' | 'active'>) {
+  const { t } = useI18n();
   const context = useMemo(() => {
     const last = items.findLast(
       (item) =>
@@ -58,6 +60,19 @@ export function ChatTimeline({
       tabStop: last?.kind === 'event' ? messageKey(last.event) : undefined,
     };
   }, [items, messageActions, running]);
+
+  // Nothing else on screen moves yet: no text is coming in, and no step or question is open.
+  const last = items.at(-1);
+  // A stopped turn can leave a step that never reported back, so only this turn counts.
+  const asked = Math.max(
+    0,
+    items.findLastIndex((item) => item.kind === 'event' && item.event.type === 'user_message'),
+  );
+  const waiting =
+    running &&
+    Object.keys(pendingApprovals ?? {}).length === 0 &&
+    !(last?.kind === 'streaming' || (last?.kind === 'thinking' && last.live)) &&
+    !items.slice(asked).some((item) => item.kind === 'tool' && item.status === 'running');
 
   const cardAbove = card ? messageAfter(items, card.after) : undefined;
 
@@ -89,6 +104,11 @@ export function ChatTimeline({
             />
           </Fragment>
         ),
+      )}
+      {waiting && (
+        <p role="status" className="animate-pulse px-1 py-1 text-sm text-muted-foreground motion-reduce:animate-none">
+          {t('steps.working')}
+        </p>
       )}
       {!cardAbove && card?.node}
     </MessageActionsContext>

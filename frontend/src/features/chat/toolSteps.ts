@@ -104,6 +104,9 @@ export function toolOutput(result: string): { text: string; image: boolean } {
   return { text: kept.join('\n').trim(), image: kept.length < lines.length };
 }
 
+// Claude shows these by working and by finishing. Stopped and failed chats still say so.
+const USUAL_STATUS = new Set(['CREATED', 'INITIALIZING', 'RUNNING', 'WAITING_FOR_APPROVAL', 'COMPLETED']);
+
 type Step = MergedToolItem | ThinkingTimelineItem | EventTimelineItem;
 
 export interface StepsItem {
@@ -149,13 +152,7 @@ export function groupSteps<T extends { kind: string }>(items: (TimelineItem | T)
       // The step itself shows that it was allowed. Waiting and denied approvals stay visible.
       if (type === 'permission_resolved' && status(item) === 'APPROVED') continue;
       if (type === 'permission_request' && settled.has(approvalId(item))) continue;
-      if (
-        type === 'session_status' &&
-        steps.length > 0 &&
-        (status(item) === 'RUNNING' || status(item) === 'WAITING_FOR_APPROVAL')
-      ) {
-        continue;
-      }
+      if (type === 'session_status' && USUAL_STATUS.has(status(item))) continue;
     }
     close();
     out.push(entry);

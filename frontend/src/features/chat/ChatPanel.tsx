@@ -3,10 +3,8 @@ import {
   ArrowDown,
   Bot,
   FlaskConical,
-  Pause,
   Play,
   Plus,
-  Send,
   ShieldAlert,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -51,6 +49,7 @@ import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
 import { useMoney } from '@/lib/money';
 import { ChaptersMenu } from './ChaptersMenu';
 import { ChatTimeline } from './ChatTimeline';
+import { SendButton } from './SendButton';
 import { newestUserMessage } from './messageText';
 import { ModelSwitcher } from './ModelPicker';
 import { DEFAULT_MODEL, modelLabel, MODELS } from './models';
@@ -465,7 +464,6 @@ export function ChatPanel({
       if (socketRef.current?.send({ type: 'interrupt' })) return;
       if (!isMockMode && activeSessionId) await sessionsApi.interrupt(activeSessionId);
     },
-    onSuccess: () => addToast({ title: 'Interrupt signal sent', variant: 'default' }),
   });
 
   const resumeMutation = useMutation({
@@ -786,11 +784,6 @@ export function ChatPanel({
                 Resolve the pending tool approval before sending another message.
               </div>
             )}
-            {isRunning && !isWaitingApproval && (
-              <div className="mb-1.5 text-[11px] text-sky-600 dark:text-sky-400">
-                Turn in progress — additional prompts will be queued in order.
-              </div>
-            )}
             <div
               {...attach.dropProps}
               className={cn(
@@ -853,18 +846,7 @@ export function ChatPanel({
                       {pendingApprovalsList.length} pending
                     </Badge>
                   )}
-                  <StatusBadge status={effectiveStatus} />
-                  {isRunning && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => interruptMutation.mutate()}
-                      title="Interrupt current turn"
-                    >
-                      <Pause className="h-3 w-3" />
-                      Interrupt
-                    </Button>
-                  )}
+                  {(effectiveStatus === 'STOPPED' || effectiveStatus === 'FAILED') && <StatusBadge status={effectiveStatus} />}
                   {canResume && (
                     <Button
                       size="xs"
@@ -876,21 +858,16 @@ export function ChatPanel({
                       Resume
                     </Button>
                   )}
-                  <Button
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    aria-label="Send message"
+                  <SendButton
+                    running={isRunning}
+                    hasDraft={Boolean(prompt.trim()) || attach.items.length > 0}
                     disabled={
-                      (!prompt.trim() && attach.items.length === 0) ||
-                      sending ||
-                      switchModel.isPending ||
-                      isWaitingApproval ||
-                      effectiveStatus === 'STOPPED'
+                      sending || switchModel.isPending || isWaitingApproval || effectiveStatus === 'STOPPED'
                     }
-                    onClick={() => void handleSendPrompt()}
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
+                    stopping={interruptMutation.isPending}
+                    onSend={() => void handleSendPrompt()}
+                    onStop={() => interruptMutation.mutate()}
+                  />
                 </div>
               </div>
             </div>
