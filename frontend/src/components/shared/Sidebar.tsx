@@ -408,7 +408,7 @@ export function Sidebar({
         </button>
         {!collapsed && (
           <Link to="/" className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-foreground">
-            V Ai
+            ctu
           </Link>
         )}
         {splitModes && !collapsed && modeTabs}

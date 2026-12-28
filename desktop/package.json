@@ -1,10 +1,10 @@
 {
   "name": "laconic-desktop",
-  "productName": "V Ai",
+  "productName": "ctu",
   "version": "0.3.0",
   "private": true,
-  "description": "Desktop app for V Ai",
-  "author": "V Ai",
+  "description": "Desktop app for ctu",
+  "author": "ctu",
   "homepage": "https://github.com/laconic-smart-solution/LaCodeX",
   "main": "dist/main.js",
   "scripts": {

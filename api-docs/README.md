@@ -1,4 +1,4 @@
-# V Ai API docs
+# ctu API docs
 
 Astro site for the LCN API. The only documented call is `GET /api/v1/ping`, which returns `{"message":"Pong"}` when the request includes an LCN API key.
 

@@ -53,7 +53,7 @@ export function SignIn({
         <p>
           {email
             ? `Enter the code sent to ${email}.`
-            : 'Use your V Ai username and password.'}
+            : 'Use your ctu username and password.'}
         </p>
         {email ? (
           <label>

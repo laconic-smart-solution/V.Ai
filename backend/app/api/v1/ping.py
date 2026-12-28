@@ -1,4 +1,4 @@
-"""Connectivity check authenticated with a V Ai API key (lcn_…)."""
+"""Connectivity check authenticated with a ctu API key (lcn_…)."""
 
 from __future__ import annotations
 

@@ -19,5 +19,16 @@ def test_saved_pricing_text_gets_the_new_name_and_keeps_admin_edits():
         for _ in range(2):  # running it again changes nothing
             rename_brand(connection)
         saved = dict(connection.execute(select(table.c.section, table.c.content)).all())
-    assert saved["page"] == DEFAULTS["page"] | {"headline": "My own headline", "intro": "Try V Ai today"}
+    assert saved["page"] == DEFAULTS["page"] | {"headline": "My own headline", "intro": "Try ctu today"}
     assert saved["plans"] == DEFAULTS["plans"]
+
+
+def test_the_name_v_ai_is_replaced_too():
+    table = PricingSection.__table__
+    page = deepcopy(DEFAULTS["page"]) | {"brand": "V Ai", "headline": "V Ai for teams", "footer_left": "© 2026 V Ai"}
+    with create_engine("sqlite://").begin() as connection:
+        table.create(connection)
+        connection.execute(insert(table).values(section="page", content=page))
+        rename_brand(connection)
+        saved = connection.execute(select(table.c.content)).scalar_one()
+    assert saved == DEFAULTS["page"] | {"headline": "ctu for teams"}

@@ -1,6 +1,6 @@
 // Runs inside an isolated Electron utilityProcess (one process per active local session).
 // Executes @anthropic-ai/claude-agent-sdk locally in the selected project folder while routing
-// all model requests through V Ai's authenticated FastAPI LLM proxy (ANTHROPIC_BASE_URL).
+// all model requests through ctu's authenticated FastAPI LLM proxy (ANTHROPIC_BASE_URL).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -423,7 +423,7 @@ async function handlePrompt(
       }
       return {
         behavior: 'deny',
-        message: decision.message || 'Denied by V Ai local security policy',
+        message: decision.message || 'Denied by ctu local security policy',
       };
     },
   };

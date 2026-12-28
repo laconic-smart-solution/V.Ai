@@ -184,7 +184,7 @@ class ClaudePermissionService:
                 log.info("tool denied by policy", extra={"session_id": str(session_id), "tool": tool_name,
                                                          "reason": decision.reason})
                 return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                               "permissionDecisionReason": f"Blocked by V Ai policy: {decision.reason}"}}
+                                               "permissionDecisionReason": f"Blocked by ctu policy: {decision.reason}"}}
             if decision.action == "ask":
                 # Force Claude Code to route the call to can_use_tool even if it
                 # would otherwise auto-approve it (e.g. its own read-only heuristics).
@@ -203,7 +203,7 @@ class ClaudePermissionService:
             if decision.action == "allow":
                 return PermissionResultAllow()
             if decision.action == "deny":
-                return PermissionResultDeny(message=f"Blocked by V Ai policy: {decision.reason}")
+                return PermissionResultDeny(message=f"Blocked by ctu policy: {decision.reason}")
             approval = await self.request_approval(session_id, user_id, tool_name, tool_input,
                                                    getattr(context, "tool_use_id", None), decision, coordinator)
             if approval.status == ApprovalStatus.APPROVED:

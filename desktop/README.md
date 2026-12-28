@@ -1,4 +1,4 @@
-# V Ai Desktop
+# ctu Desktop
 
 The website running as a desktop app (phase 1 of [the desktop plan](../docs/desktop-app-plan.md)),
 plus access to folders on this computer.
@@ -65,7 +65,7 @@ download for manual installation.
 Gmail, Drive, Sheets, and Calendar need `GOOGLE_MCP_CLIENT_ID` and `GOOGLE_MCP_CLIENT_SECRET` on the
 server. Create a Google Web OAuth client, select **Use this client for an AI-powered agent**, and add
 the redirect URI `http://localhost:19876/callback`. Claude's own Gmail sign-in uses Anthropic's app,
-which V Ai cannot reuse.
+which ctu cannot reuse.
 
 ## Develop
 

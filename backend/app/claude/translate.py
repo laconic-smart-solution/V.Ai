@@ -1,4 +1,4 @@
-"""Translate Claude Agent SDK messages into the stable V Ai event contract."""
+"""Translate Claude Agent SDK messages into the stable ctu event contract."""
 
 from __future__ import annotations
 

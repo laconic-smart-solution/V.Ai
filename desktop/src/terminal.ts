@@ -46,7 +46,7 @@ export function shellEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   for (const [name, value] of Object.entries(env)) {
     if (value !== undefined && !/^(ELECTRON_|LACONIC_|NODE_OPTIONS$)/i.test(name)) clean[name] = value;
   }
-  return { ...clean, TERM_PROGRAM: 'V-Ai', COLORTERM: 'truecolor' };
+  return { ...clean, TERM_PROGRAM: 'ctu', COLORTERM: 'truecolor' };
 }
 
 export function openTerminal(

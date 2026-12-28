@@ -1,4 +1,4 @@
-/** Claude connector directory plus the official servers V Ai can offer by name. */
+/** Claude connector directory plus the official servers ctu can offer by name. */
 
 export interface ConnectorMatch {
   id: string;

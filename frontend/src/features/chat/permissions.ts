@@ -41,7 +41,8 @@ export interface BlockedAction {
 }
 
 const MAX_BLOCKED = 20;
-const POLICY = /Blocked by V Ai policy: ([^\n]+)/;
+// Chats from before the rename say V Ai.
+const POLICY = /Blocked by (?:V Ai|ctu) policy: ([^\n]+)/;
 
 function describe(tool: string, input: Record<string, unknown> | undefined): string {
   const detail = [input?.command, input?.file_path, input?.notebook_path, input?.path, input?.url, input?.query].find(

@@ -1,6 +1,6 @@
-# V Ai — Frontend
+# ctu — Frontend
 
-React 19 + TypeScript (strict) + Vite single-page application for **V Ai**.
+React 19 + TypeScript (strict) + Vite single-page application for **ctu**.
 Builds to static assets (`dist/`) served by Apache in production (no Node server required).
 
 > **Package manager:** Always use **Yarn** (`yarn`, `yarn add`, `yarn dev`, `yarn build`, etc.).
@@ -8,7 +8,7 @@ Builds to static assets (`dist/`) served by Apache in production (no Node server
 ## Prerequisites
 
 * Node.js 22+ and Yarn 4 (`corepack enable`)
-* Running V Ai backend on `http://127.0.0.1:8000` (`.\scripts\start.ps1` from repository root)
+* Running ctu backend on `http://127.0.0.1:8000` (`.\scripts\start.ps1` from repository root)
 * Seeded development users (`admin`, `alice`, `audrey`):
   ```powershell
   cd backend

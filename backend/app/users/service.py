@@ -47,7 +47,7 @@ class UserService:
                 select(User).where(or_(User.external_subject == identity.subject, User.username == identity.subject.lower()))
             )
         if not user:
-            raise AuthenticationError("User is not registered in V Ai")
+            raise AuthenticationError("User is not registered in ctu")
         if not user.is_active:
             raise AuthenticationError("User account is deactivated")
         return user

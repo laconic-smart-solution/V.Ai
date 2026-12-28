@@ -101,7 +101,7 @@ export default function App() {
   return (
     <main>
       <header>
-        <h1>V Ai</h1>
+        <h1>ctu</h1>
         <p className="muted">Desktop app downloads. These installers are not code-signed yet.</p>
       </header>
       {error ? (

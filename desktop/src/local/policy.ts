@@ -16,7 +16,7 @@ const WEB_TOOLS = new Set(['WebFetch', 'WebSearch']);
 const REFUSE_CMD_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   {
     re: /(^|[;&|\s])(sudo|su\s+-|runas|doas)\b|-verb\s+runas\b/i,
-    reason: 'Privilege elevation is not allowed; V Ai never elevates commands.',
+    reason: 'Privilege elevation is not allowed; ctu never elevates commands.',
   },
   {
     re: /\b(format(\.com)?\s+[a-z]:|dd\s+if=|(diskpart|bcdedit|shutdown|restart-computer|stop-computer|mkfs|vssadmin|cipher\s+\/w)\b)/i,
@@ -36,7 +36,7 @@ const REFUSE_CMD_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   },
   {
     re: /\.ctu[\\/]+\.credentials/i,
-    reason: 'Reading the sign-ins saved by V Ai is blocked by policy.',
+    reason: 'Reading the sign-ins saved by ctu is blocked by policy.',
   },
   {
     re: /\brm\s+-[a-z]*r[a-z]*f?[a-z]*\s+([/~]|\\|\$home|[a-z]:[\\/]?)\s*($|[;&|])/i,

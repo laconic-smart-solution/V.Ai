@@ -1,6 +1,6 @@
 appId: com.laconic.workspace
-productName: V Ai
-copyright: V Ai
+productName: ctu
+copyright: ctu
 directories:
   output: release
   buildResources: build
@@ -21,7 +21,7 @@ extraResources:
   - from: ../frontend/dist
     to: web
 protocols:
-  - name: V Ai
+  - name: ctu
     schemes: [laconic]
 electronFuses:
   runAsNode: false
@@ -32,7 +32,7 @@ electronFuses:
   # Flipping fuses rewrites Electron Framework. On Apple silicon that page must be
   # signed again, or macOS kills the app with "Code Signature Invalid".
   resetAdHocDarwinSignature: true
-artifactName: V-Ai-${env.LACONIC_PRODUCT_VERSION}-${os}-${arch}.${ext}
+artifactName: ctu-${env.LACONIC_PRODUCT_VERSION}-${os}-${arch}.${ext}
 win:
   target: [nsis]
   files: ['!node_modules/node-pty/prebuilds/darwin-*/**']
@@ -57,4 +57,4 @@ linux:
   category: Development
   files: ['!node_modules/node-pty/prebuilds/**']
   target: [AppImage, deb]
-  maintainer: V Ai <noreply@example.com>
+  maintainer: ctu <noreply@example.com>

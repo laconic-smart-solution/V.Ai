@@ -27,7 +27,7 @@ export function DevicesSection() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.devices });
       addToast({
         title: 'Device revoked',
-        description: `${device.name} can no longer access the V Ai LLM proxy.`,
+        description: `${device.name} can no longer access the ctu LLM proxy.`,
         variant: 'default',
       });
     },

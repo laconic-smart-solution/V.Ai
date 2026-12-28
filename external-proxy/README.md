@@ -1,4 +1,4 @@
-# V Ai External Multi-App Proxy Service
+# ctu External Multi-App Proxy Service
 
 A standalone, streaming HTTP/HTTPS reverse proxy built for **LaCodeX** today and designed to onboard **additional internal apps** in the future via `apps.json`.
 

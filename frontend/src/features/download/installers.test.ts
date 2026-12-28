@@ -3,7 +3,7 @@ import { incompleteDownload, installerVersion, latestInstaller } from './install
 
 describe('installer versions', () => {
   const file = (build: number, suffix: string) => {
-    const originalFileName = 'V-Ai-' + suffix;
+    const originalFileName = 'ctu-' + suffix;
     return { originalFileName, relativePath: 'lacodex/desktop/' + build + '/' + originalFileName, size: 123 };
   };
 

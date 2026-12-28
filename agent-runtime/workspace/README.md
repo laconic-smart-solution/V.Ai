@@ -1,6 +1,6 @@
 # Personal workspace
 
-This directory is your V Ai workspace. It is managed by the platform:
+This directory is your ctu workspace. It is managed by the platform:
 
 | Folder      | Purpose                                                    |
 |-------------|------------------------------------------------------------|

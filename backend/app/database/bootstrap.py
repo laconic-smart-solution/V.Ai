@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.models import Base, Role
 from app.models.enums import ROLE_PERMISSIONS, RoleName
 
-ALEMBIC_HEAD = "e91b7d30c5fa"
+ALEMBIC_HEAD = "b3f60a2d91c8"
 
 _ROLE_DESCRIPTIONS = {
     RoleName.SUPER_ADMIN: "Full administrative access",

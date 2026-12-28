@@ -33,12 +33,12 @@ SECTIONS: dict[str, type[BaseModel]] = {
 DEFAULTS: dict[str, dict[str, Any]] = {
     "page": {
         "eyebrow": "AI Workspace",
-        "brand": "V Ai",
+        "brand": "ctu",
         "headline": "Simple and flexible\nworkspace options for you",
         "intro": ("Whether you're working independently, building with a team, or managing an organisation, "
                   "find the right workspace and credits for the way you work."),
         "note": "Transparent pricing · Flexible credits · Built for teams",
-        "footer_left": "© 2026 V Ai",
+        "footer_left": "© 2026 ctu",
         "footer_right": "Simple pricing. Flexible workspaces.",
         "currency": "USD",
     },
@@ -151,8 +151,8 @@ def _new_name(value: Any) -> Any:
     # The small heading sits right above the brand, so it should not repeat it.
     if value == "Laconic AI Workspace":
         return "AI Workspace"
-    for old in ("Laconic · AI Workspace", "Laconic AI Workspace", "Laconic AI", "Laconic"):
-        value = value.replace(old, "V Ai")
+    for old in ("Laconic · AI Workspace", "Laconic AI Workspace", "Laconic AI", "Laconic", "V Ai"):
+        value = value.replace(old, "ctu")
     return value
 
 

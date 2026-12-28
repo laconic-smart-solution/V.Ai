@@ -57,7 +57,8 @@ function setStatus(next: UpdateStatus): void {
 
 async function removeStagedFiles(dir: string): Promise<void> {
   // Delete only files the updater creates, never an arbitrary directory tree.
-  for (const name of ['setup.exe', 'UpdateHelper.exe', 'V-Ai.dmg', 'V-Ai.zip', 'V-Ai.AppImage', 'V-Ai.deb',
+  for (const name of ['setup.exe', 'UpdateHelper.exe', 'ctu.dmg', 'ctu.zip', 'ctu.AppImage', 'ctu.deb',
+    'V-Ai.dmg', 'V-Ai.zip', 'V-Ai.AppImage', 'V-Ai.deb',
     'Laconic.dmg', 'Laconic.zip', 'Laconic.AppImage', 'Laconic.deb']) {
     await fs.promises.unlink(path.join(dir, name)).catch(() => {});
     await fs.promises.unlink(path.join(dir, name + '.part')).catch(() => {});
@@ -123,7 +124,7 @@ async function downloadInstaller(server: string, latest: InstallerFile, signal: 
   await fs.promises.mkdir(root, { recursive: true });
   const dir = await fs.promises.mkdtemp(path.join(root, 'build-' + installerBuild(latest.relativePath) + '-'));
   const ext = path.extname(latest.originalFileName).toLowerCase();
-  const file = path.join(dir, process.platform === 'win32' ? 'setup.exe' : 'V-Ai' + (ext === '.appimage' ? '.AppImage' : ext));
+  const file = path.join(dir, process.platform === 'win32' ? 'setup.exe' : 'ctu' + (ext === '.appimage' ? '.AppImage' : ext));
   const partial = file + '.part';
   const hash = createHash('sha256');
   try {
@@ -201,7 +202,7 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
     if (manual) {
       await dialog.showMessageBox({
         type: 'info',
-        message: build <= current ? 'V Ai is up to date.' :
+        message: build <= current ? 'ctu is up to date.' :
           process.platform === 'win32' ? 'Update ready. Click Restart in the sidebar to install it.' :
             'Update ready. Click Show installer in the sidebar to open the download folder.',
       });
@@ -272,7 +273,7 @@ export function startUpdateChecks(): void {
   const expected = process.argv.find((value) => value.startsWith('--laconic-updated='));
   if (process.argv.includes('--laconic-update-failed') ||
       (expected && installedBuild(app.getAppPath()) < Number(expected.split('=')[1]))) {
-    void dialog.showMessageBox({ type: 'error', message: 'The update did not finish. Check for updates again or reinstall V Ai.' });
+    void dialog.showMessageBox({ type: 'error', message: 'The update did not finish. Check for updates again or reinstall ctu.' });
   }
   void cleanPreviousDownloads().then(() => checkForUpdate(false));
   timer = setInterval(() => void checkForUpdate(false), CHECK_MS);

@@ -1,4 +1,4 @@
-# Shared helpers for V Ai scripts (dot-source this file).
+# Shared helpers for ctu scripts (dot-source this file).
 $ErrorActionPreference = 'Stop'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:BackendDir = Join-Path $RepoRoot 'backend'

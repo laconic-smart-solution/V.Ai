@@ -28,7 +28,7 @@ const blockedOnServer = [
   event('tool_result', {
     tool_use_id: 't1',
     is_error: true,
-    content: 'Blocked by V Ai policy: Command matches a blocked pattern',
+    content: 'Blocked by ctu policy: Command matches a blocked pattern',
   }),
   event('permission_request', { approval_id: 'a1', tool_name: 'Bash', tool_input: { command: 'git push' } }),
   event('permission_resolved', { approval_id: 'a1', status: 'DENIED', decided_by: 'u' }),
