@@ -52,10 +52,10 @@ async def test_virtual_key_issued_and_enforced(live_gateway, container, api):
         assert info["user_id"] == u["id"]
         assert info["max_budget"] == settings.litellm_default_user_budget_usd
         assert info["rpm_limit"] == settings.litellm_rpm_limit
-        assert "claude-sonnet-5-5" in info["models"]
+        assert "claude-sonnet-5-6" in info["models"]
         # A forged key is rejected before any provider call.
         bad = await c.post("/v1/messages", headers={"Authorization": "Bearer sk-forged", "anthropic-version": "2023-06-01"},
-                           json={"model": "claude-sonnet-5-5", "max_tokens": 5,
+                           json={"model": "claude-sonnet-5-6", "max_tokens": 5,
                                  "messages": [{"role": "user", "content": "hi"}]})
         assert bad.status_code in (400, 401, 403)
         # A virtual key cannot use models outside its allow-list.

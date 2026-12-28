@@ -54,7 +54,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                 "detail": "One person, in their own workspace.", "price": "40", "badge": "", "featured": False,
                 "includes_label": "What's included",
                 "features": [
-                    "Claude Haiku 5.5 and Claude Sonnet 5.5",
+                    "Claude Haiku 5.5 and Claude Sonnet 5.6",
                     "We will save 3 of your session",
                     "Editor and terminal",
                     "Git in the project",
@@ -69,7 +69,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                 "detail": "Daily work on this computer.", "price": "70", "badge": "Most popular", "featured": False,
                 "includes_label": "Everything in Personal, plus",
                 "features": [
-                    "Claude Opus 5.5",
+                    "Claude Opus 5.6",
                     "Coding on this computer",
                     "MCP servers you add",
                     "A record of use",
@@ -81,7 +81,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                 "detail": "A group, with administration.", "price": "100", "badge": "Best value", "featured": True,
                 "includes_label": "Everything in Studio, plus",
                 "features": [
-                    "Haiku 5.5, Sonnet 5.5, and Opus 5.5 for the organisation",
+                    "Haiku 5.5, Sonnet 5.6, and Opus 5.6 for the organisation",
                     "Users and departments",
                     "Every workspace",
                     "Backups and restore",

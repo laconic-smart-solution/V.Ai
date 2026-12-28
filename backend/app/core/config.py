@@ -93,9 +93,11 @@ class Settings(BaseSettings):
 
     # --- Claude Code / Agent SDK --------------------------------------------------
     claude_cli_path: str | None = None  # default: CLI bundled with claude-agent-sdk
-    claude_default_model: str = "claude-sonnet-5-5"
+    claude_default_model: str = "claude-sonnet-5-6"
     claude_allowed_models: list[str] = Field(
-        default_factory=lambda: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
+        # The 5.5 models stay for chats that already use them and for older desktop apps.
+        default_factory=lambda: ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5",
+                                 "claude-sonnet-5-5", "claude-opus-5-5"]
     )
     claude_small_fast_model: str = "claude-haiku-5-5"
     claude_max_turns: int = 60

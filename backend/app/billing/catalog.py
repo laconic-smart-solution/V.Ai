@@ -7,6 +7,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 # USD per million tokens. Same published rates as pricing/src/rates.ts.
 _RATES: dict[str, tuple[str, Decimal, Decimal]] = {
     "haiku-5-5": ("Claude Haiku 5.5", Decimal("0.1"), Decimal("0.5")),
+    "sonnet-5-6": ("Claude Sonnet 5.6", Decimal("2"), Decimal("10")),
+    "opus-5-6": ("Claude Opus 5.6", Decimal("4"), Decimal("20")),
     "sonnet-5-5": ("Claude Sonnet 5.5", Decimal("2"), Decimal("10")),
     "opus-5-5": ("Claude Opus 5.5", Decimal("4"), Decimal("20")),
 }

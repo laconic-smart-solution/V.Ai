@@ -58,7 +58,7 @@ Caption: A project with the file `hello.py` open in the editor, and the Files, C
 
 - Start a new session in a project and return to an existing one.
 - Ask Claude in the chat. Attach files or photos.
-- Choose a model: Claude Haiku 5.5, Claude Sonnet 5.5, or Claude Opus 5.5, as the account allows.
+- Choose a model: Claude Haiku 5.5, Claude Sonnet 5.6, or Claude Opus 5.6, as the account allows.
 - Choose how much Claude may do on its own: ask before edits and commands, accept edits inside the project, or plan without changing anything.
 - Approve or refuse a file change or a command before it runs.
 - Interrupt the current reply, or stop the session.

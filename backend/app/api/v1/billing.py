@@ -19,7 +19,7 @@ router = APIRouter(prefix="/billing", tags=["billing"], responses=ERROR_RESPONSE
 class CheckoutIn(BaseModel):
     kind: Literal["plan", "tokens", "credit"]
     plan_id: str | None = Field(default=None, max_length=40)
-    model_id: Literal["haiku-5-5", "sonnet-5-5", "opus-5-5"] | None = None
+    model_id: Literal["haiku-5-5", "sonnet-5-6", "opus-5-6", "sonnet-5-5", "opus-5-5"] | None = None
     tokens: int | None = Field(default=None, ge=1, le=100_000_000)
     amount: Decimal | None = Field(default=None, ge=1, le=100_000)
     return_url: str | None = None

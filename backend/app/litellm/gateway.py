@@ -113,12 +113,15 @@ class LiteLLMGateway(ModelGateway):
         )
         if identity and identity.secret_ref:
             try:
-                return GatewayCredential(self.settings.litellm_base_url, self.secrets.get(identity.secret_ref), identity.id)
+                raw_key = self.secrets.get(identity.secret_ref)
             except ServiceUnavailableError:
                 # The key's encrypted file is not on this server (another machine created it, or
                 # var\secrets was lost) or cannot be decrypted with this SECRETS_ENCRYPTION_KEY.
                 # The raw key is unrecoverable: retire it and issue a new one.
                 await self._retire_unreadable(db, identity)
+            else:
+                await self._allow_current_models(db, identity, raw_key)
+                return GatewayCredential(self.settings.litellm_base_url, raw_key, identity.id)
 
         await self.ensure_user(user)
         alias = f"laconic-{user.username}-{uuid.uuid4().hex[:8]}"
@@ -130,7 +133,7 @@ class LiteLLMGateway(ModelGateway):
             "budget_duration": self.settings.litellm_budget_duration,
             "rpm_limit": self.settings.litellm_rpm_limit,
             "tpm_limit": self.settings.litellm_tpm_limit,
-            "models": self.settings.claude_allowed_models + [self.settings.claude_small_fast_model],
+            "models": self._models(),
             "metadata": {"laconic_user_id": str(user.id), "employee_id": user.employee_id},
         })
         raw_key = data.get("key")
@@ -145,11 +148,27 @@ class LiteLLMGateway(ModelGateway):
             external_id=str(data.get("token") or data.get("token_id") or alias),
             key_alias=alias,
             secret_ref=ref,
-            metadata_={"max_budget": budget, "rpm_limit": self.settings.litellm_rpm_limit},
+            metadata_={"max_budget": budget, "rpm_limit": self.settings.litellm_rpm_limit, "models": self._models()},
         )
         db.add(identity)
         await db.flush()
         return GatewayCredential(self.settings.litellm_base_url, raw_key, identity.id)
+
+    def _models(self) -> list[str]:
+        return sorted({*self.settings.claude_allowed_models, self.settings.claude_small_fast_model})
+
+    async def _allow_current_models(self, db: AsyncSession, identity: ApiIdentity, raw_key: str) -> None:
+        """A key keeps the model list it was issued with, so give it the models added since."""
+        models = self._models()
+        if (identity.metadata_ or {}).get("models") == models:
+            return
+        try:
+            await self._admin("POST", "/key/update", json={"key": raw_key, "models": models})
+        except ServiceUnavailableError:  # the models it already has still work; try again next time
+            log.warning("could not update the models of a litellm key", extra={"identity_id": str(identity.id)})
+            return
+        identity.metadata_ = {**(identity.metadata_ or {}), "models": models}
+        await db.flush()
 
     async def _retire_unreadable(self, db: AsyncSession, identity: ApiIdentity) -> None:
         log.warning("litellm virtual key secret unreadable on this server; issuing a new key",

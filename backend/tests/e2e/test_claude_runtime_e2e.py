@@ -70,7 +70,7 @@ async def litellm_gateway(fake_upstream, tmp_path_factory):
     models = "\n".join(
         f"  - model_name: {m}\n    litellm_params:\n      model: anthropic/{m}\n"
         f"      api_base: {fake_upstream}"
-        for m in ("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"))
+        for m in ("claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-6"))
     shutil.copy(REPO_ROOT / "litellm" / "laconic_byok.py", cfg.parent)
     fernet_key = Fernet.generate_key().decode()
     cfg.write_text(f"model_list:\n{models}\nlitellm_settings:\n  turn_off_message_logging: true\n"

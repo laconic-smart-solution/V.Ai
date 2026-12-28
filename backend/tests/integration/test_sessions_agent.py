@@ -70,7 +70,7 @@ async def test_message_streams_events_and_records_usage(client, api, container, 
     usage = (await client.get("/usage/me", headers=u["headers"])).json()
     assert usage["month_to_date"]["input_tokens"] == 100 and usage["budget"]["exceeded"] is False
     hist = (await client.get("/usage/history", headers=u["headers"])).json()
-    assert hist["total"] == 1 and hist["items"][0]["model"] == "claude-sonnet-5-5"
+    assert hist["total"] == 1 and hist["items"][0]["model"] == "claude-sonnet-5-6"
 
     # Second turn reuses the same live Claude Code client and conversation.
     await client.post(f"/sessions/{s['id']}/messages", json={"content": "again"}, headers=u["headers"])
@@ -277,14 +277,14 @@ async def test_switching_the_model_counts_from_the_next_message(client, api, con
 
     await say("hi", 1)
     claude = container.runtime_service.deps.client_factory.created[-1]
-    assert claude.model == "claude-sonnet-5-5"
+    assert claude.model == "claude-sonnet-5-6"
     assert (await client.patch(url, json={"model": "gpt-4"}, headers=u["headers"])).status_code == 422
-    switched = await client.patch(url, json={"model": "claude-opus-5-5"}, headers=u["headers"])
-    assert switched.json()["model"] == "claude-opus-5-5"
-    assert claude.model == "claude-sonnet-5-5"  # nothing changes until the next message
+    switched = await client.patch(url, json={"model": "claude-opus-5-6"}, headers=u["headers"])
+    assert switched.json()["model"] == "claude-opus-5-6"
+    assert claude.model == "claude-sonnet-5-6"  # nothing changes until the next message
     await say("again", 2)
-    assert claude.model == "claude-opus-5-5"
-    assert (await client.patch(url, json={"model": None}, headers=u["headers"])).json()["model"] == "claude-opus-5-5"
+    assert claude.model == "claude-opus-5-6"
+    assert (await client.patch(url, json={"model": None}, headers=u["headers"])).json()["model"] == "claude-opus-5-6"
 
 
 async def test_budget_and_model_validation(client, api):

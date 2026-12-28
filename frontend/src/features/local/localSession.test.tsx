@@ -251,8 +251,8 @@ describe('Local Claude Code UI', () => {
     await user.click(screen.getByRole('button', { name: 'Folder: Choose a folder' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Choose a folder…' }));
     expect(await screen.findByRole('button', { name: 'Folder: demo-app' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Model: Sonnet 5.5' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Opus 5.5' }));
+    await user.click(screen.getByRole('button', { name: 'Model: Sonnet 5.6' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Opus 5.6' }));
     await user.type(box, 'Fix the checkout tests{Enter}');
 
     await waitFor(() => expect(screen.getByTestId('local-page')).toBeInTheDocument());
@@ -260,7 +260,7 @@ describe('Local Claude Code UI', () => {
       location: 'local',
       local_folder: 'D:\\Projects\\demo-app',
       device_id: 'dev-uuid-1',
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       title: 'Fix the checkout tests',
     });
     // The chat page sends it once this computer is connected.
@@ -273,7 +273,7 @@ describe('Local Claude Code UI', () => {
     const setModel = vi.fn().mockResolvedValue({ ok: true });
     window.laconicDesktop = makeMockDesktop({ setModel });
     const session = {
-      id: 'first', status: 'CREATED', location: 'local', local_folder: 'D:/demo', model: 'claude-sonnet-5-5',
+      id: 'first', status: 'CREATED', location: 'local', local_folder: 'D:/demo', model: 'claude-sonnet-5-6',
       permission_mode: 'default',
     };
     server.use(
@@ -299,12 +299,12 @@ describe('Local Claude Code UI', () => {
     await waitFor(() => expect(sendPrompt).toHaveBeenCalledWith('first', 'Fix the tests', undefined));
     expect(screen.getByLabelText('Prompt message')).toHaveValue('');
 
-    await user.click(await screen.findByRole('button', { name: 'Model: Sonnet 5.5' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Opus 5.5' }));
+    await user.click(await screen.findByRole('button', { name: 'Model: Sonnet 5.6' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Opus 5.6' }));
     expect(setModel).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: 'Switch model' }));
-    expect(await screen.findByRole('button', { name: 'Model: Opus 5.5' })).toBeInTheDocument();
-    expect(setModel).toHaveBeenCalledExactlyOnceWith('first', 'claude-opus-5-5');
+    expect(await screen.findByRole('button', { name: 'Model: Opus 5.6' })).toBeInTheDocument();
+    expect(setModel).toHaveBeenCalledExactlyOnceWith('first', 'claude-opus-5-6');
     expect(sendPrompt).toHaveBeenCalledTimes(1);
   });
 

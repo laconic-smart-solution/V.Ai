@@ -36,7 +36,7 @@ from claude_agent_sdk import (
 from app.claude.client import AgentClientFactory, AgentRunOptions
 from app.claude.permissions import READ_ONLY_TOOLS
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 
 
 class FakeAgentClient:

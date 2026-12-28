@@ -5,6 +5,24 @@
 # Start: scripts\start-litellm.ps1   (reads ..\.env)
 
 model_list:
+  # Prices are written out because this LiteLLM version does not know the 5.6 models: without
+  # them their spend would count as zero and budgets would not apply.
+  - model_name: claude-sonnet-5-6
+    litellm_params:
+      model: anthropic/claude-sonnet-5-6
+      input_cost_per_token: 0.000002
+      output_cost_per_token: 0.00001
+      cache_read_input_token_cost: 0.0000001
+      cache_creation_input_token_cost: 0.0000025
+      cache_creation_input_token_cost_above_1hr: 0.000004
+  - model_name: claude-opus-5-6
+    litellm_params:
+      model: anthropic/claude-opus-5-6
+      input_cost_per_token: 0.000004
+      output_cost_per_token: 0.00002
+      cache_read_input_token_cost: 0.0000002
+      cache_creation_input_token_cost: 0.000005
+      cache_creation_input_token_cost_above_1hr: 0.000008
   - model_name: claude-sonnet-5-5
     litellm_params:
       model: anthropic/claude-sonnet-5-5

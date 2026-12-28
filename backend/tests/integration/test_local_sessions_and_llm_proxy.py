@@ -184,7 +184,7 @@ async def test_local_session_device_token_and_streaming_proxy(proxy_env, caplog)
             "location": "local",
             "local_folder": r"D:\Projects\demo",
             "device_id": device_id,
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
             "permission_mode": "default",
         },
     )
@@ -221,7 +221,7 @@ async def test_local_session_device_token_and_streaming_proxy(proxy_env, caplog)
             "/llm/v1/messages",
             headers={"Authorization": f"Bearer {raw_token}", "anthropic-version": "2023-06-01"},
             json={
-                "model": "claude-sonnet-5-5",
+                "model": "claude-sonnet-5-6",
                 "max_tokens": 64,
                 "stream": True,
                 "messages": [{"role": "user", "content": "hi"}],
@@ -378,7 +378,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": "Bearer sk-litellm-master-secret-0123456789"},
-        json={"model": "claude-sonnet-5-5", "messages": []},
+        json={"model": "claude-sonnet-5-6", "messages": []},
     )
     assert r.status_code == 401
 
@@ -395,7 +395,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "x" * 6000}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "x" * 6000}]},
     )
     assert r.status_code == 413
 
@@ -404,7 +404,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "GATEWAY_TIMEOUT"
@@ -414,7 +414,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 502
     assert "sk-ant-" not in r.text
@@ -435,7 +435,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 401
 
@@ -448,7 +448,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok2}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 401
 
@@ -476,7 +476,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok3}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 401
 
@@ -490,7 +490,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok3}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "CLAUDE_ACCESS_NOT_ENABLED"
@@ -510,7 +510,7 @@ async def test_llm_proxy_security_and_compliance_rejections(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {tok3}"},
-        json={"model": "claude-sonnet-5-5", "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "SESSION_STOPPED"
@@ -530,7 +530,7 @@ async def test_lcn_key_proxies_with_the_stored_claude_key(proxy_env):
     missing = await client.post(
         "/llm/v1/messages",
         headers={"x-api-key": raw},
-        json={"model": "claude-sonnet-5-5", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
     )
     assert missing.status_code == 503
     assert missing.json()["error"]["code"] == "ANTHROPIC_KEY_MISSING"
@@ -545,7 +545,7 @@ async def test_lcn_key_proxies_with_the_stored_claude_key(proxy_env):
     r = await client.post(
         "/llm/v1/messages",
         headers={"Authorization": f"Bearer {raw}", "anthropic-version": "2023-06-01"},
-        json={"model": "claude-sonnet-5-5", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
     )
     assert r.status_code == 200, r.text
     assert r.json()["content"][0]["text"] == "Sync ok"
@@ -567,7 +567,7 @@ async def test_lcn_key_proxies_with_the_stored_claude_key(proxy_env):
     rejected = await client.post(
         "/llm/v1/messages",
         headers={"x-api-key": stale},
-        json={"model": "claude-sonnet-5-5", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
+        json={"model": "claude-sonnet-5-6", "max_tokens": 16, "messages": [{"role": "user", "content": "hi"}]},
     )
     assert rejected.status_code == 401
     assert admin.id != user.id

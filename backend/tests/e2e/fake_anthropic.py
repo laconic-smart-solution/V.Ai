@@ -64,7 +64,7 @@ async def messages(request: Request):
     blocks = _plan(body)
     stop_reason = "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
     msg_id = f"msg_{uuid.uuid4().hex[:20]}"
-    model = body.get("model", "claude-sonnet-5-5")
+    model = body.get("model", "claude-sonnet-5-6")
     if not body.get("stream"):
         return JSONResponse({"id": msg_id, "type": "message", "role": "assistant", "model": model, "content": blocks,
                              "stop_reason": stop_reason, "stop_sequence": None, "usage": _usage()})
@@ -102,7 +102,7 @@ async def count_tokens(request: Request):
 
 
 async def models(request: Request):
-    return JSONResponse({"data": [{"id": "claude-sonnet-5-5", "type": "model"}], "has_more": False})
+    return JSONResponse({"data": [{"id": "claude-sonnet-5-6", "type": "model"}], "has_more": False})
 
 
 app = Starlette(routes=[

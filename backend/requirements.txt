@@ -12,6 +12,6 @@ email-validator==2.4.0
 redis==8.2.0
 httpx==0.29.0
 python-multipart==0.0.34
-claude-agent-sdk==0.2.190
+claude-agent-sdk==0.2.205
 cryptography==51.0.1
 PyJWT==2.15.1
