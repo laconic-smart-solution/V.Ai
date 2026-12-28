@@ -17,6 +17,7 @@ from app.claude.runner import RunnerDeps
 from app.claude.runtime import ClaudeRuntimeService
 from app.core.config import Settings
 from app.core.redis import Broker, RedisBroker
+from app.database.bootstrap import seed_roles
 from app.database.session import Database
 from app.github.service import GitHubAppClient
 from app.litellm.gateway import LiteLLMGateway, ModelGateway
@@ -97,6 +98,10 @@ class Container:
 
     async def startup(self, *, sweeper: bool = True) -> None:
         self.settings.workspaces_root.mkdir(parents=True, exist_ok=True)
+        async with self.database.engine.begin() as connection:
+            added = await connection.run_sync(seed_roles)
+        if added:
+            log.warning("added missing roles", extra={"roles": added})
         await self.runtime_service.startup(sweeper=sweeper)
         log.info("container started", extra={"runtime": self.runtime.name,
                                              "isolation": self.runtime.isolation_level,

@@ -1,15 +1,23 @@
-"""Create the application tables on a database that cannot replay the PostgreSQL migrations."""
+"""Create the application tables on a database that cannot replay the PostgreSQL migrations, and the rows every database needs."""
 
 from __future__ import annotations
 
-from sqlalchemy import text
+from sqlalchemy import Connection, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.billing.pricing import rename_brand, seed_pricing
 from app.core.config import Settings
-from app.models import Base
+from app.models import Base, Role
+from app.models.enums import ROLE_PERMISSIONS, RoleName
 
 ALEMBIC_HEAD = "e91b7d30c5fa"
+
+_ROLE_DESCRIPTIONS = {
+    RoleName.SUPER_ADMIN: "Full administrative access",
+    RoleName.INFRA_ADMIN: "Manage workspaces, runtimes and usage",
+    RoleName.DEVELOPER: "Use personal workspace, projects and coding sessions",
+    RoleName.AUDITOR: "Read-only access to users, usage and audit logs",
+}
 
 _VERSION_TABLE = text("select count(*) from user_tables where table_name = 'ALEMBIC_VERSION'")
 _VERSION = text("select max(version_num) from alembic_version")
@@ -19,6 +27,22 @@ _CREATE_VERSION = text(
 )
 _CLEAR_VERSION = text("delete from alembic_version")
 _STAMP_VERSION = text("insert into alembic_version (version_num) values (:version)")
+
+
+def seed_roles(connection: Connection) -> list[str]:
+    """Insert the system roles that are missing and return their names. Existing roles stay as they are.
+
+    Nobody can register or be created without them ("Unknown role").
+    """
+    table = Role.__table__
+    found = set(connection.execute(select(table.c.name)).scalars())
+    missing = [role for role in ROLE_PERMISSIONS if role.value not in found]
+    for role in missing:
+        connection.execute(insert(table).values(
+            name=role.value, description=_ROLE_DESCRIPTIONS[role],
+            permissions=[p.value for p in ROLE_PERMISSIONS[role]], is_system=True,
+        ))
+    return [role.value for role in missing]
 
 
 def oracle_revision(connection) -> str | None:
@@ -37,8 +61,11 @@ def apply_oracle_schema(connection) -> bool:
     at the current revision does not repeat it.
     """
     if oracle_revision(connection) == ALEMBIC_HEAD:
+        # Databases stamped before roles were seeded here are still missing them.
+        seed_roles(connection)
         return True
     Base.metadata.create_all(connection)
+    seed_roles(connection)
     # create_all only handles missing tables, not new columns on existing ones.
     if connection.execute(text(
         "select count(*) from user_tab_columns where table_name = 'BILLING_PAYMENTS' and column_name = 'TIMEZONE'"

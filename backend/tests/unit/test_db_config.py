@@ -64,6 +64,9 @@ def test_oracle_schema_skips_create_when_already_current():
         def scalar(self):
             return self.value
 
+        def scalars(self):
+            return ["SUPER_ADMIN", "INFRA_ADMIN", "DEVELOPER", "AUDITOR"]
+
     class Connection:
         def __init__(self):
             self.statements: list[str] = []
@@ -93,6 +96,9 @@ def test_oracle_schema_creates_tables_when_unstamped():
         def all(self):
             return []
 
+        def scalars(self):
+            return []
+
     class Connection:
         def __init__(self):
             self.statements: list[str] = []
@@ -115,6 +121,26 @@ def test_oracle_schema_creates_tables_when_unstamped():
 
     assert created == [connection]
     assert any("alembic_version" in sql for sql in connection.statements)
+    assert sum("INSERT INTO roles" in sql for sql in connection.statements) == 4
+
+
+def test_missing_roles_are_added_and_existing_ones_kept():
+    from sqlalchemy import create_engine, insert, select
+
+    from app.database.bootstrap import seed_roles
+    from app.models import Role
+    from app.models.enums import ROLE_PERMISSIONS
+
+    table = Role.__table__
+    with create_engine("sqlite://").begin() as connection:
+        table.create(connection)
+        connection.execute(insert(table).values(name="AUDITOR", description="Ours", permissions=["users:read"]))
+        assert seed_roles(connection) == ["SUPER_ADMIN", "INFRA_ADMIN", "DEVELOPER"]
+        assert seed_roles(connection) == []
+        rows = {r.name: r for r in connection.execute(select(table))}
+    assert rows["AUDITOR"].description == "Ours"
+    assert rows["AUDITOR"].permissions == ["users:read"]
+    assert rows["DEVELOPER"].permissions == [p.value for p in ROLE_PERMISSIONS["DEVELOPER"]]
 
 
 def test_oracle_keeps_one_active_identity_per_user_and_kind():
