@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing.catalog import credit_charge, token_charge
 from app.billing.currency import normalize_currency
+from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate, to_thb
 from app.billing.payni import PayniClient
 from app.billing.pricing import check_credit_limits, load_pricing, plan_charge
 from app.core.errors import NotFoundError, ServiceUnavailableError, ValidationFailedError
@@ -60,8 +61,15 @@ class CheckoutService:
             raise ValidationFailedError(str(exc)) from exc
         reference = f"lcx-{uuid.uuid4().hex[:16]}"
         callback = _callback(return_url, origin, reference)
+        # Payni gets THB. The payment itself stays in the page currency, because credit is counted in it.
+        pay_amount, pay_currency = amount, currency
+        if self.payni.has_rates and currency != SETTLEMENT_CURRENCY:
+            rate = await thb_rate(self.broker, self.payni, currency)
+            pay_amount, pay_currency = to_thb(amount, rate), SETTLEMENT_CURRENCY
+            if pay_amount <= 0:
+                raise ValidationFailedError("That amount is too small to pay in THB.")
         redirect = await self.payni.create_checkout(
-            amount=amount, currency=currency, reference=reference, callback=callback
+            amount=pay_amount, currency=pay_currency, reference=reference, callback=callback
         )
         record = {
             "reference": reference,
@@ -71,6 +79,8 @@ class CheckoutService:
             "label": label,
             "amount": f"{amount:.2f}",
             "currency": currency,
+            "pay_amount": f"{pay_amount:.2f}",
+            "pay_currency": pay_currency,
             "status": "PENDING",
             "redirect_url": redirect,
         }

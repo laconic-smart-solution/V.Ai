@@ -10,7 +10,10 @@ from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.deps import ContainerDep, CurrentUser, DbDep
 from app.billing.checkout import CheckoutService
+from app.billing.credits import pricing_currency
+from app.billing.exchange import SETTLEMENT_CURRENCY, thb_rate
 from app.billing.payni import PayniClient
+from app.core.errors import ServiceUnavailableError
 from app.schemas.common import ERROR_RESPONSES
 
 router = APIRouter(prefix="/billing", tags=["billing"], responses=ERROR_RESPONSES)
@@ -32,6 +35,16 @@ class CheckoutOut(BaseModel):
     currency: str
     label: str
     status: str
+    # What Payni charges. Missing on checkouts started before these fields existed.
+    pay_amount: str | None = None
+    pay_currency: str | None = None
+
+
+class ExchangeRateOut(BaseModel):
+    currency: str
+    base_currency: str = SETTLEMENT_CURRENCY
+    # THB for 1 unit of ``currency``; null when it is not set up or Payni has no rate.
+    rate: Decimal | None
 
 
 class WebhookIn(BaseModel):
@@ -41,14 +54,35 @@ class WebhookIn(BaseModel):
     status: str = ""
 
 
-def _service(container: ContainerDep) -> CheckoutService:
+def _payni(container: ContainerDep) -> PayniClient:
     settings = container.settings
-    payni = PayniClient(
+    return PayniClient(
         settings.payni_base_url,
         settings.payni_app_id,
         settings.payni_app_secret.get_secret_value(),
+        fx_api_code=settings.payni_fx_api_code.get_secret_value(),
     )
-    return CheckoutService(container.broker, payni, settings.payni_currency)
+
+
+def _service(container: ContainerDep) -> CheckoutService:
+    return CheckoutService(container.broker, _payni(container), container.settings.payni_currency)
+
+
+def _checkout_out(record: dict) -> CheckoutOut:
+    return CheckoutOut(**{name: record.get(name) for name in CheckoutOut.model_fields})
+
+
+@router.get("/exchange-rate", response_model=ExchangeRateOut, summary="THB rate of the pricing page currency")
+async def exchange_rate(container: ContainerDep, db: DbDep) -> ExchangeRateOut:
+    """Public, like the pricing page that shows it."""
+    currency = await pricing_currency(db)
+    payni = _payni(container)
+    if currency != SETTLEMENT_CURRENCY and not payni.has_rates:
+        return ExchangeRateOut(currency=currency, rate=None)
+    try:
+        return ExchangeRateOut(currency=currency, rate=await thb_rate(container.broker, payni, currency))
+    except ServiceUnavailableError:
+        return ExchangeRateOut(currency=currency, rate=None)
 
 
 @router.post("/checkout", response_model=CheckoutOut, summary="Start a Payni checkout for the signed-in user")
@@ -67,27 +101,13 @@ async def start_checkout(
         origin=request.headers.get("origin"),
         db=db,
     )
-    return CheckoutOut(
-        reference=record["reference"],
-        redirect_url=record["redirect_url"],
-        amount=record["amount"],
-        currency=record["currency"],
-        label=record["label"],
-        status=record["status"],
-    )
+    return _checkout_out(record)
 
 
 @router.get("/checkout/{reference}", response_model=CheckoutOut, summary="Read a checkout, refreshing Payni status")
 async def checkout_status(reference: str, user: CurrentUser, container: ContainerDep, db: DbDep) -> CheckoutOut:
     record = await _service(container).status(reference, user.id, db)
-    return CheckoutOut(
-        reference=record["reference"],
-        redirect_url=record["redirect_url"],
-        amount=record["amount"],
-        currency=record["currency"],
-        label=record["label"],
-        status=record["status"],
-    )
+    return _checkout_out(record)
 
 
 @router.post("/payni/webhook", summary="Payni payment-status callback")

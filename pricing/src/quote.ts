@@ -27,6 +27,12 @@ export function money(amount: number, currency = 'USD'): string {
   return `${symbol}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`
 }
 
+/** "1 THB ≈ 0.2165 CNY". `rate` is THB for 1 unit of `currency`. */
+export function thbRateText(rate: number, currency: string): string {
+  const value = (1 / rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumSignificantDigits: 4 })
+  return `1 THB ≈ ${value} ${currency}`
+}
+
 export function quotationSummary(state: QuoteState): QuoteSummary {
   let total = 0
   let title = ''

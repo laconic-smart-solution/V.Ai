@@ -19,6 +19,16 @@ export type Checkout = {
   currency: string
   label: string
   status: string
+  /** What Payni charges, in THB when the server converts. An older API does not send it. */
+  pay_amount?: string | null
+  pay_currency?: string | null
+}
+
+export type ExchangeRate = {
+  currency: string
+  base_currency: string
+  /** THB for 1 unit of `currency`; null when there is no rate. */
+  rate: string | null
 }
 
 export function savedToken(): string | null {
@@ -51,6 +61,10 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function pricingContent() {
   return send<PricingContent>('/pricing')
+}
+
+export function exchangeRate() {
+  return send<ExchangeRate>('/billing/exchange-rate')
 }
 
 export function signIn(username: string, password: string) {

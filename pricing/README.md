@@ -11,6 +11,11 @@ yarn
 yarn dev
 ```
 
+When the page currency is not THB, the page shows the THB rate from `GET /api/v1/billing/exchange-rate`, and
+checkouts are sent to Payni in THB. This needs `PAYNI_FX_API_CODE` in the API's `.env`, with the same value as
+`FX_API_CODE` on the Payni server, and the page currency in Payni's `FX_SYNC_CURRENCIES`. Without the code, no rate
+is shown and Payni gets the page currency. With the code but no rate, checkout is refused.
+
 The quotation file is separate from this page. It is written with the current prices from the same API:
 
 ```bash

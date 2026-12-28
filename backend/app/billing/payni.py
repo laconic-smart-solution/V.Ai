@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 import httpx
 
@@ -10,15 +10,41 @@ from app.core.errors import ServiceUnavailableError
 
 
 class PayniClient:
-    def __init__(self, base_url: str, app_id: str, app_secret: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self, base_url: str, app_id: str, app_secret: str, *, fx_api_code: str = "",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.base_url = _normalize_base(base_url)
         self.app_id = app_id.strip()
         self.app_secret = app_secret.strip()
+        self.fx_api_code = fx_api_code.strip()
         self._transport = transport
 
     @property
     def configured(self) -> bool:
         return bool(self.base_url and self.app_id and self.app_secret)
+
+    @property
+    def has_rates(self) -> bool:
+        return bool(self.base_url and self.fx_api_code)
+
+    async def thb_rate(self, currency: str) -> Decimal:
+        """THB for 1 unit of ``currency``."""
+        unavailable = f"The {currency} exchange rate is unavailable. Try again."
+        try:
+            async with httpx.AsyncClient(transport=self._transport, timeout=5) as client:
+                response = await client.get(
+                    f"{self.base_url}/external/exchange-rates/{currency}", headers={"X-Api-Code": self.fx_api_code}
+                )
+            response.raise_for_status()
+            data = response.json()["data"]
+            rate = next(Decimal(str(r["rate"])) for r in data["rates"] if r["currencyCode"] == currency)
+            base = data["baseCurrency"]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, StopIteration, InvalidOperation) as exc:
+            raise ServiceUnavailableError(unavailable) from exc
+        if base != "THB" or not rate.is_finite() or rate <= 0:
+            raise ServiceUnavailableError(unavailable)
+        return rate
 
     async def create_checkout(self, *, amount: Decimal, currency: str, reference: str, callback: str | None) -> str:
         body: dict[str, object] = {

@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     payni_app_id: str = ""
     payni_app_secret: SecretStr = SecretStr("")
     payni_currency: str = "USD"
+    # Payni's FX_API_CODE. When set, checkouts are converted to THB with Payni's rate.
+    payni_fx_api_code: SecretStr = SecretStr("")
     auth_secret_key: SecretStr = SecretStr("")
     dev_token_ttl_minutes: int = 480
     dev_auth_allow_token_issue: bool = True

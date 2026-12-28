@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { checkoutStatus, clearToken, currentUser, pricingContent, savedToken, startCheckout, type Account } from './api'
+import { checkoutStatus, clearToken, currentUser, exchangeRate, pricingContent, savedToken, startCheckout, type Account } from './api'
 import { currencySymbol, normalizeCurrency } from './currency'
 import { usd, type PricingContent } from './plans'
-import { money, quotationSummary, type QuoteMode } from './quote'
+import { money, quotationSummary, thbRateText, type QuoteMode } from './quote'
 import { downloadQuotation } from './quotationPdf'
 import { notifyCheckoutOpener, openPayniCheckoutWindow, watchPayniPopup } from './payni'
 import { SignIn } from './SignIn'
@@ -61,6 +61,9 @@ function PricingPage({ content }: { content: PricingContent }) {
   const [signInOpen, setSignInOpen] = useState(false)
   const [paying, setPaying] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
+  // THB for 1 unit of the page currency. Null hides every THB line.
+  const [thbRate, setThbRate] = useState<number | null>(null)
+  const typedThb = thbRate ? Number(typedCredit) * thbRate : 0
 
   const summary = quotationSummary({
     mode,
@@ -79,6 +82,26 @@ function PricingPage({ content }: { content: PricingContent }) {
     const timer = window.setTimeout(() => setToast(''), 2600)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => {
+    if (currency === 'THB') return
+    let gone = false
+    const load = () =>
+      exchangeRate()
+        .then((row) => {
+          const rate = Number(row.rate)
+          if (!gone) setThbRate(row.currency === currency && rate > 0 ? rate : null)
+        })
+        .catch(() => {
+          if (!gone) setThbRate(null)
+        })
+    void load()
+    const timer = window.setInterval(load, 60_000)
+    return () => {
+      gone = true
+      window.clearInterval(timer)
+    }
+  }, [currency])
 
   useEffect(() => {
     if (!savedToken()) return
@@ -156,7 +179,11 @@ function PricingPage({ content }: { content: PricingContent }) {
         return_url: returnUrl,
       })
       popup.location.href = result.redirect_url
-      showToast('Complete payment in the Payni window.')
+      showToast(
+        result.pay_amount && result.pay_currency && result.pay_currency !== result.currency
+          ? `Pay ${money(Number(result.pay_amount), result.pay_currency)} in the Payni window.`
+          : 'Complete payment in the Payni window.',
+      )
       let stopWatch = () => {}
       stopWatch = watchPayniPopup(popup, () => {
         stopWatch()
@@ -370,6 +397,12 @@ function PricingPage({ content }: { content: PricingContent }) {
                 {credit.button_label}
               </button>
             </form>
+            {thbRate && (
+              <p className="credit-rate">
+                {thbRateText(thbRate, currency)}
+                {typedThb > 0 && <strong>You pay about {money(typedThb, 'THB')}</strong>}
+              </p>
+            )}
           </div>
         </section>
 
@@ -408,6 +441,7 @@ function PricingPage({ content }: { content: PricingContent }) {
               <div className="summary-total">
                 <span>Total quotation</span>
                 <strong>{summary.totalText}</strong>
+                {thbRate && summary.total > 0 && <span>About {money(summary.total * thbRate, 'THB')} in Payni</span>}
                 <button type="button" onClick={() => void pay()} disabled={paying}>
                   {paying ? 'Opening Payni…' : credit.pay_label}
                 </button>
