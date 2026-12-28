@@ -143,6 +143,7 @@ export interface DesktopLocalAgent {
     approvalId: string,
     decision: 'approve' | 'deny',
     message?: string,
+    scope?: 'once' | 'session',
   ) => Promise<{ ok: boolean; error?: string }>;
   setPermissionMode: (
     sessionId: string,

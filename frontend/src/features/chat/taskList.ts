@@ -1,3 +1,4 @@
+import { isNextStepTool } from './nextStep';
 import type { MergedToolItem, TimelineItem } from '@/stores/sessionEvents';
 
 /** The tool Claude calls to keep its task list current (backend/app/claude/task_list.py). */
@@ -60,6 +61,8 @@ export function placeTaskLists<T extends { kind: string }>(items: (TimelineItem 
       if (card) card.active = false;
       finishTurn();
     }
+    // Shown as a box at the end of the chat instead.
+    if (isNextStepTool(item)) continue;
     if (isTaskListTool(item)) {
       const steps = readSteps(item.input);
       if (steps.length === 0) continue;

@@ -5,7 +5,6 @@ import {
   FlaskConical,
   Play,
   Plus,
-  ShieldAlert,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -19,7 +18,6 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -49,6 +47,7 @@ import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
 import { useMoney } from '@/lib/money';
 import { ChaptersMenu } from './ChaptersMenu';
 import { ChatTimeline } from './ChatTimeline';
+import { ModePicker } from './ModePicker';
 import { SendButton } from './SendButton';
 import { newestUserMessage } from './messageText';
 import { ModelSwitcher } from './ModelPicker';
@@ -378,7 +377,7 @@ export function ChatPanel({
   useEffect(() => {
     if (!isAtBottom || !scrollRef.current) return;
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [timeline.length, stream?.streamingBuffers, isAtBottom]);
+  }, [timeline.length, stream?.streamingBuffers, stream?.status, isAtBottom]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -532,13 +531,18 @@ export function ChatPanel({
     if (!content) return;
 
     setPrompt('');
+    await sendText(content);
+  };
+
+  const sendText = async (content: string) => {
+    if (!activeSessionId) return;
     lastSentRef.current = content;
     const sentViaWs = socketRef.current?.send({ type: 'user_message', content }) ?? false;
     if (!sentViaWs && !isMockMode) {
       try {
         await sessionsApi.sendMessage(activeSessionId, { content });
       } catch (err) {
-        setPrompt(content);
+        setPrompt((current) => current || content);
         if (isCreditError(err)) return;
         addToast({
           title: 'Failed to send message',
@@ -753,6 +757,11 @@ export function ChatPanel({
                   pendingApprovals={stream?.pendingApprovals}
                   submittingApproval={submittingApproval}
                   onDecideApproval={(id, decision, msg) => void handleApprovalDecide(id, decision, msg)}
+                  onAnswer={
+                    sending || switchModel.isPending || effectiveStatus === 'STOPPED'
+                      ? undefined
+                      : (answer) => void sendText(answer)
+                  }
                 />
               )}
               </div>
@@ -779,11 +788,6 @@ export function ChatPanel({
       {activeSessionId && (
         <div className="shrink-0 px-4 pb-4">
           <div className={cn('w-full', fillWidth ? 'max-w-none' : 'transcript-col')}>
-            {isWaitingApproval && (
-              <div className="mb-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                Resolve the pending tool approval before sending another message.
-              </div>
-            )}
             <div
               {...attach.dropProps}
               className={cn(
@@ -828,6 +832,14 @@ export function ChatPanel({
                   ) : (
                     <span className="truncate">{metaModel ?? initModel}</span>
                   )}
+                  {activeSessionMeta && !isMockMode && (
+                    <ModePicker
+                      place="server"
+                      savedMode={activeSessionMeta.permission_mode}
+                      disabled={switchMode.isPending || effectiveStatus === 'STOPPED'}
+                      onChangeMode={(mode) => switchMode.mutate(mode)}
+                    />
+                  )}
                   {prompt.length > MAX_PROMPT_LENGTH * 0.9 && (
                     <span>
                       {prompt.length.toLocaleString()} / {MAX_PROMPT_LENGTH.toLocaleString()}
@@ -839,12 +851,6 @@ export function ChatPanel({
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">
                       {money.cost(activeSessionMeta?.estimated_cost_usd ?? stream?.totalEstimatedCostUsd)} est.
                     </span>
-                  )}
-                  {pendingApprovalsList.length > 0 && (
-                    <Badge variant="warning" className="gap-1">
-                      <ShieldAlert className="h-3 w-3" />
-                      {pendingApprovalsList.length} pending
-                    </Badge>
                   )}
                   {(effectiveStatus === 'STOPPED' || effectiveStatus === 'FAILED') && <StatusBadge status={effectiveStatus} />}
                   {canResume && (

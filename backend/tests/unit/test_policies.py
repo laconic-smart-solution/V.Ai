@@ -11,6 +11,7 @@ policy = get_command_policy()
 @pytest.mark.parametrize("cmd", [
     "git status", "git diff --stat", "ls -la", "python -m pytest -q", "pytest tests", "npm test",
     "npm run lint", "git log --oneline | head -5", "Get-ChildItem src", "pip list",
+    "npm test 2>&1 | tail -5", 'grep -rn "a|b; c" src', "cd src && ls 2>/dev/null", 'cd "my app" && git status', "git diff HEAD~1..HEAD",
 ])
 def test_safe_commands(cmd):
     assert policy.classify(cmd).risk == CommandRisk.SAFE
@@ -20,6 +21,7 @@ def test_safe_commands(cmd):
     "rm -rf build", "del /q out.txt", "Remove-Item -Recurse dist", "git push origin main",
     "git reset --hard HEAD~1", "git clean -fdx", "pip install requests", "npm install left-pad",
     "curl https://example.com -o x", "mv a b", "git status && rm file", "taskkill /PID 1",
+    "find . -delete", "find . -name x -exec sh {} +",
 ])
 def test_destructive_commands_need_approval(cmd):
     assert policy.classify(cmd).risk == CommandRisk.DESTRUCTIVE
@@ -36,9 +38,23 @@ def test_blocked_commands(cmd):
     assert policy.classify(cmd).risk == CommandRisk.DENIED
 
 
-@pytest.mark.parametrize("cmd", ["python script.py", "node build.js", "echo hi > out.txt", "echo $(whoami)"])
+@pytest.mark.parametrize("cmd", [
+    "python script.py", "node build.js", "echo hi > out.txt", "echo $(whoami)", "ls 1> out.txt", "ls 2>out.txt",
+    "cat ../other/secret", "cd .. && ls", "cd ~", "cd /etc", "git status && python x.py", "ls 2>&1; python x.py",
+    # Quotes must never hide a second command.
+    "echo \\'; python x.py; echo \\'", "ls # '\npython x.py #'", 'echo "\\""; python x.py; echo "\\""',
+    """echo "$x'" ; python x.py ; echo "'" """, "ls 'a; python x.py",
+])
 def test_other_commands_require_approval(cmd):
     assert policy.classify(cmd).risk == CommandRisk.NORMAL
+
+
+def test_the_chat_tools_of_the_app_never_ask(tmp_path):
+    from app.claude.task_list import NEXT_STEP_TOOL_NAME, TOOL_NAME
+
+    for mode in ("default", "plan"):
+        for name in (TOOL_NAME, NEXT_STEP_TOOL_NAME):
+            assert ToolPolicy(policy, allow_web=False).evaluate(name, {}, tmp_path, mode).action == "allow"
 
 
 def test_terminal_executable_allowlist():

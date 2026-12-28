@@ -316,6 +316,40 @@ describe('Local Claude Code UI', () => {
     expect(sendPrompt).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the answer of a next step button and keeps the message being written', async () => {
+    const user = userEvent.setup();
+    window.laconicDesktop = makeMockDesktop();
+    const rows = [
+      ['user_message', { content: 'Go' }],
+      ['tool_call', {
+        tool_use_id: 'n', name: 'mcp__vai_tasks__next_step',
+        input: { recap: 'Done.', question: 'Push it?', answers: ['Yes, push', 'Not yet'] },
+      }],
+      ['assistant_message', { content: 'All done.' }],
+      ['session_status', { status: 'COMPLETED' }],
+    ].map(([type, data], i) => ({ session_id: 'ask', event_id: `a${i}`, type, data, sequence: i + 1 }));
+    server.use(
+      http.get('/api/v1/sessions/ask', () => HttpResponse.json({
+        id: 'ask', status: 'COMPLETED', location: 'local', local_folder: 'D:/demo', model: 'claude-sonnet-5-6',
+      })),
+      http.get('/api/v1/sessions/ask/events', () => HttpResponse.json(rows)),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/local/ask']}>
+          <LocalRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const answer = await screen.findByRole('button', { name: 'Not yet' });
+    await user.type(screen.getByLabelText('Prompt message'), 'my draft');
+    await user.click(answer);
+    const { sendPrompt } = window.laconicDesktop.localAgent!;
+    await waitFor(() => expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('ask', 'Not yet', undefined));
+    expect(screen.getByLabelText('Prompt message')).toHaveValue('my draft');
+    expect(screen.queryByRole('region', { name: 'Next step' })).not.toBeInTheDocument();
+  });
+
   it('lists connected devices and revokes a device on confirmation', async () => {
     const user = userEvent.setup();
     let revoked = false;

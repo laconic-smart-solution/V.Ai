@@ -29,7 +29,7 @@ import { mcpServersForPrompt, setGoogleMcpAuth } from './mcpStore';
 import { findTranscript } from './chatFiles';
 import { forkTranscript, type ForkPoint } from './forkTranscript';
 import { loadSdkSessionId, prepareChats, saveSdkSessionId } from './sdkSessionStore';
-import { evaluateLocalTool, sanitizePermissionMode } from './policy';
+import { evaluateLocalTool, grantKey, sanitizePermissionMode } from './policy';
 import type {
   HostToMainMessage,
   LocalApprovalRequest,
@@ -49,6 +49,8 @@ interface ActiveLocalSession {
   activeTurns: number;
   window: BrowserWindow;
   pendingApprovals: Map<string, { requestId: string; approval: LocalApprovalRequest }>;
+  /** "Always allow" choices. They end with the chat's process. */
+  granted: Set<string>;
   pendingMcpAuth: Map<string, (result: { ok: true } | { ok: false; error: string }) => void>;
   uploadQueue: Array<{ client_event_id: string; type: string; data: Record<string, unknown>; created_at: string }>;
   flushing?: Promise<void>;
@@ -454,6 +456,7 @@ export async function startLocalSession(
     activeTurns: 0,
     window,
     pendingApprovals: new Map(),
+    granted: new Set(),
     pendingMcpAuth: new Map(),
     uploadQueue: [],
     flushTimer: null,
@@ -526,14 +529,7 @@ export async function startLocalSession(
     }
 
     if (msg.type === 'approval_needed') {
-      const decision = evaluateLocalTool({
-        toolName: msg.toolName,
-        toolInput: msg.toolInput,
-        projectFolder: active.projectFolder,
-        blocked: blocked(),
-        permissionMode: active.permissionMode,
-        allowAcceptEdits: active.allowAcceptEdits,
-      });
+      const decision = checkTool(active, msg.toolName, msg.toolInput);
 
       if (decision.action === 'allow') {
         const reply: MainToHostMessage = {
@@ -589,6 +585,7 @@ export async function startLocalSession(
         risk_level: decision.risk,
         reason: `${decision.reason} (cwd: ${active.projectFolder})`,
         cwd: active.projectFolder,
+        ...(decision.allowSessionScope && decision.rules ? { session_rules: decision.rules } : {}),
         expires_at: expiresAt,
       };
       active.pendingApprovals.set(approvalId, { requestId: msg.requestId, approval });
@@ -716,6 +713,7 @@ export function decideLocalApproval(
   approvalId: string,
   decision: 'approve' | 'deny',
   message?: string,
+  scope: 'once' | 'session' = 'once',
 ): { ok: boolean; error?: string } {
   const active = sessions.get(sessionId);
   if (!active) return { ok: false, error: 'Local session host is not running.' };
@@ -724,6 +722,9 @@ export function decideLocalApproval(
   active.pendingApprovals.delete(approvalId);
 
   const allow = decision === 'approve';
+  // Only what was offered for this very request counts, whatever the window asks for.
+  const rules = allow && scope === 'session' ? (entry.approval.session_rules ?? []) : [];
+  for (const rule of rules) active.granted.add(grantKey(entry.approval.tool_name, rule));
   active.child.postMessage({
     type: 'approval_result',
     requestId: entry.requestId,
@@ -742,6 +743,7 @@ export function decideLocalApproval(
       status: allow ? 'APPROVED' : 'DENIED',
       decided_by: 'developer',
       message: message ?? null,
+      ...(rules.length ? { session_rules: rules } : {}),
     },
     created_at: new Date().toISOString(),
   };
@@ -760,7 +762,29 @@ export function decideLocalApproval(
     data: { status: 'RUNNING', previous: 'WAITING_FOR_APPROVAL' },
     created_at: new Date().toISOString(),
   });
+  if (rules.length) approveSettled(active);
   return { ok: true };
+}
+
+function checkTool(active: ActiveLocalSession, toolName: string, toolInput: Record<string, unknown>) {
+  return evaluateLocalTool({
+    toolName,
+    toolInput,
+    projectFolder: active.projectFolder,
+    blocked: blocked(),
+    permissionMode: active.permissionMode,
+    allowAcceptEdits: active.allowAcceptEdits,
+    granted: active.granted,
+  });
+}
+
+/** Answers the requests still on screen that a new choice already allows. */
+function approveSettled(active: ActiveLocalSession): void {
+  for (const [id, { approval }] of [...active.pendingApprovals]) {
+    if (checkTool(active, approval.tool_name, approval.tool_input).action === 'allow') {
+      decideLocalApproval(active.sessionId, id, 'approve');
+    }
+  }
 }
 
 export function setLocalPermissionMode(
@@ -772,6 +796,7 @@ export function setLocalPermissionMode(
   const safe = sanitizePermissionMode(mode, active.allowAcceptEdits);
   active.permissionMode = safe;
   active.child.postMessage({ type: 'set_permission_mode', mode: safe } satisfies MainToHostMessage);
+  approveSettled(active);
   return { ok: true, mode: safe };
 }
 

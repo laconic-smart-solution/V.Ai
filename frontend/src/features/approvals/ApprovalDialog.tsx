@@ -1,25 +1,35 @@
-import { AlertOctagon, Clock, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { PendingApproval } from '@/stores/sessionEvents';
+
+/** "session" also allows the same kind of command for the rest of the chat. */
+export type ApprovalScope = 'once' | 'session';
 
 export interface ApprovalDialogProps {
   approval: PendingApproval | null;
   submitting?: boolean;
-  onDecide: (approvalId: string, decision: 'approve' | 'deny', message?: string) => void;
+  onDecide: (approvalId: string, decision: 'approve' | 'deny', message?: string, scope?: ApprovalScope) => void;
 }
 
 type QuestionOption = { label: string; description?: string };
 type Question = { question: string; header?: string; options: QuestionOption[]; multiSelect?: boolean };
 
-function summarizeInput(input: Record<string, unknown>): string {
-  if (typeof input.command === 'string') return input.command;
-  if (typeof input.file_path === 'string') return input.file_path;
-  if (typeof input.path === 'string') return input.path;
-  return JSON.stringify(input, null, 2);
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+/** What Claude wants to do, in one question, with the exact command or file below it. */
+function describeRequest(tool: string, input: Record<string, unknown>, t: ReturnType<typeof useI18n>['t']) {
+  const path = text(input.file_path) || text(input.notebook_path) || text(input.path);
+  if (tool === 'Bash' || tool === 'PowerShell') return { title: t('approval.command'), detail: text(input.command) };
+  if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(tool)) {
+    return { title: t('approval.edit', { name: path.split(/[\\/]/).pop() || tool }), detail: path };
+  }
+  const detail = path || text(input.url) || text(input.query);
+  return {
+    title: t('approval.tool', { name: tool.replace(/^mcp__(.+?)__/, '$1: ').replace(/_/g, ' ') }),
+    detail: detail || (Object.keys(input).length ? JSON.stringify(input, null, 2) : ''),
+  };
 }
 
 function readQuestions(input: Record<string, unknown>): Question[] {
@@ -43,15 +53,14 @@ function readQuestions(input: Record<string, unknown>): Question[] {
   });
 }
 
-function formatCountdown(expiresAt: string, nowMs: number): { label: string; expired: boolean } {
-  const target = Date.parse(expiresAt);
-  if (Number.isNaN(target)) return { label: '—', expired: false };
-  const diffSec = Math.floor((target - nowMs) / 1000);
-  if (diffSec <= 0) return { label: 'Expired', expired: true };
-  if (diffSec > 86400 * 30) return { label: 'Active', expired: false };
-  const m = Math.floor(diffSec / 60);
-  const s = diffSec % 60;
-  return { label: m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`, expired: false };
+function useExpired(expiresAt: string): boolean {
+  const end = Date.parse(expiresAt);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return end <= now;
 }
 
 function ApprovalCard({
@@ -61,24 +70,19 @@ function ApprovalCard({
 }: {
   approval: PendingApproval;
   submitting: boolean;
-  onDecide: (approvalId: string, decision: 'approve' | 'deny', message?: string) => void;
+  onDecide: ApprovalDialogProps['onDecide'];
 }) {
-  const [message, setMessage] = useState('');
-  const [confirmHighRisk, setConfirmHighRisk] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const { t } = useI18n();
+  const expired = useExpired(approval.expires_at);
   const questions = useMemo(() => readQuestions(approval.tool_input), [approval.tool_input]);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
 
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const risk = (approval.risk_level || 'medium').toLowerCase();
-  const isHighRisk = risk === 'high' || risk === 'critical';
-  const countdown = formatCountdown(approval.expires_at, nowMs);
   const isQuestion = approval.tool_name === 'AskUserQuestion' && questions.length > 0;
   const answered = questions.every((question) => (answers[question.question] ?? []).length > 0);
+  const risky = /^(high|critical)$/i.test(approval.risk_level || '');
+  const rules = approval.session_rules ?? [];
+  const request = describeRequest(approval.tool_name, approval.tool_input, t);
+  const about = text(approval.tool_input.description);
 
   const toggle = (question: Question, label: string) => {
     setAnswers((current) => {
@@ -89,58 +93,27 @@ function ApprovalCard({
     });
   };
 
-  const handleApproveClick = () => {
-    if (isQuestion) {
-      if (!answered) return;
-      const payload = Object.fromEntries(
-        questions.map((question) => [question.question, (answers[question.question] ?? []).join(', ')]),
-      );
-      onDecide(approval.approval_id, 'approve', JSON.stringify(payload));
-      return;
+  const decide = (decision: 'approve' | 'deny', scope?: ApprovalScope) => {
+    if (decision === 'approve' && isQuestion) {
+      const picked = questions.map((question) => [question.question, (answers[question.question] ?? []).join(', ')]);
+      onDecide(approval.approval_id, 'approve', JSON.stringify(Object.fromEntries(picked)));
+    } else if (scope === 'session') {
+      onDecide(approval.approval_id, decision, undefined, scope);
+    } else {
+      onDecide(approval.approval_id, decision);
     }
-    if (isHighRisk && !confirmHighRisk) {
-      setConfirmHighRisk(true);
-      return;
-    }
-    onDecide(approval.approval_id, 'approve', message.trim() || undefined);
   };
 
   return (
-    <div
-      className={cn(
-        'rounded-xl border bg-card p-3 text-sm',
-        isHighRisk ? 'border-destructive/60' : 'border-amber-500/40',
-      )}
+    <section
+      aria-label={isQuestion ? t('approval.question') : request.title}
+      className="rounded-2xl border border-border bg-card p-4 text-sm shadow-sm"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-medium">
-          {isHighRisk ? (
-            <AlertOctagon className="h-4 w-4 text-destructive" />
-          ) : (
-            <ShieldAlert className="h-4 w-4 text-amber-500" />
-          )}
-          {isQuestion ? 'The assistant is asking' : 'Tool approval required'}
-        </div>
-        <div className="flex items-center gap-2">
-          <StatusBadge status={risk.toUpperCase()} />
-          <span
-            aria-label="Time remaining"
-            className={cn(
-              'inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs',
-              countdown.expired ? 'border-destructive text-destructive' : 'border-border text-muted-foreground',
-            )}
-          >
-            <Clock className="h-3 w-3" />
-            {countdown.label}
-          </span>
-        </div>
-      </div>
-
       {isQuestion ? (
-        <div className="mt-3 space-y-3">
+        <div className="space-y-4">
           {questions.map((question) => (
-            <div key={question.question} className="space-y-1.5">
-              <p className="text-sm text-foreground">{question.question}</p>
+            <div key={question.question} role="group" aria-label={question.question} className="space-y-2">
+              <p className="font-medium text-foreground">{question.question}</p>
               <div className="flex flex-col gap-1.5">
                 {question.options.map((option) => {
                   const selected = (answers[question.question] ?? []).includes(option.label);
@@ -148,10 +121,11 @@ function ApprovalCard({
                     <button
                       key={option.label}
                       type="button"
-                      disabled={submitting}
+                      aria-pressed={selected}
+                      disabled={submitting || expired}
                       onClick={() => toggle(question, option.label)}
                       className={cn(
-                        'rounded-lg border px-3 py-2 text-left text-sm',
+                        'cursor-pointer rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                         selected ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent',
                       )}
                     >
@@ -167,64 +141,39 @@ function ApprovalCard({
           ))}
         </div>
       ) : (
-        <div className="mt-3 space-y-3">
-          <p className="text-xs text-muted-foreground">
-            The assistant wants to run <strong className="font-mono text-foreground">{approval.tool_name}</strong>.
-          </p>
-          {isHighRisk && (
-            <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
-              High-risk action ({risk.toUpperCase()}): this operation may delete files, alter git
-              history, or push changes externally. Approving requires an extra confirmation click.
-            </div>
+        <>
+          <p className="font-medium text-foreground">{request.title}</p>
+          {about && <p className="mt-0.5 text-muted-foreground">{about}</p>}
+          {request.detail && (
+            <pre className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-muted px-3 py-2.5 font-mono text-xs leading-5">
+              {request.detail}
+            </pre>
           )}
-          {approval.reason && (
-            <div className="text-xs">
-              <span className="font-medium text-muted-foreground">Policy reason: </span>
-              <span className="text-foreground">{approval.reason}</span>
-            </div>
-          )}
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-2 font-mono text-xs">
-            {summarizeInput(approval.tool_input)}
-          </pre>
-          <Input
-            aria-label="Optional message to agent"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Optional note…"
-            disabled={submitting}
-          />
-        </div>
+          {risky && <p className="mt-2 text-xs text-destructive">{t('approval.risky')}</p>}
+        </>
       )}
 
-      <div className="mt-3 flex justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={submitting}
-          onClick={() => onDecide(approval.approval_id, 'deny', message.trim() || undefined)}
-        >
-          <ShieldX className="h-4 w-4 text-destructive" />
-          Deny
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        {expired && <span className="mr-auto text-xs text-muted-foreground">{t('approval.expired')}</span>}
+        <Button variant="ghost" size="sm" disabled={submitting} onClick={() => decide('deny')}>
+          {t(isQuestion ? 'approval.skip' : 'approval.deny')}
         </Button>
-        <Button
-          size="sm"
-          variant={isHighRisk ? 'destructive' : 'default'}
-          disabled={submitting || countdown.expired || (isQuestion && !answered)}
-          onClick={handleApproveClick}
-        >
-          <ShieldCheck className="h-4 w-4" />
-          {submitting
-            ? 'Sending…'
-            : isQuestion
-              ? 'Send answer'
-              : isHighRisk && !confirmHighRisk
-                ? 'Approve high-risk action…'
-                : isHighRisk && confirmHighRisk
-                  ? 'Click again to confirm approve'
-                  : 'Approve'}
+        {!isQuestion && rules.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={submitting || expired}
+            title={t('approval.always.hint', { rules: rules.join(', ') })}
+            onClick={() => decide('approve', 'session')}
+          >
+            {t('approval.always')}
+          </Button>
+        )}
+        <Button size="sm" disabled={submitting || expired || (isQuestion && !answered)} onClick={() => decide('approve')}>
+          {t(isQuestion ? 'approval.answer' : 'approval.once')}
         </Button>
       </div>
-    </div>
+    </section>
   );
 }
 

@@ -1,21 +1,16 @@
-import { Check, ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import type { SessionEventEnvelope } from '@/realtime/types';
+import { ModeMenuItems } from './ModePicker';
 import {
   appRules,
   blockedActions,
   type ChatMode,
   chatMode,
-  chatModes,
   type ChatPlace,
   type RuleOutcome,
 } from './permissions';
@@ -108,19 +103,7 @@ export function PermissionsCard({
                 <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              {chatModes(place).map((choice) => (
-                <DropdownMenuItem key={choice} onSelect={() => choice !== mode && onChangeMode(choice)}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block">{t(`permissions.mode.${choice}`)}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`permissions.mode.${choice}.hint`)}
-                    </span>
-                  </span>
-                  {choice === mode && <Check className="h-4 w-4 shrink-0" aria-label={t('permissions.current')} />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
+            <ModeMenuItems place={place} mode={mode} onPick={onChangeMode} />
           </DropdownMenu>
         </div>
         <Tabs value={tab} onValueChange={setTab} className="mt-3">

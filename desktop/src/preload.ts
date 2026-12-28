@@ -84,7 +84,8 @@ contextBridge.exposeInMainWorld('laconicDesktop', {
       approvalId: string,
       decision: 'approve' | 'deny',
       message?: string,
-    ) => ipcRenderer.invoke('desktop:local-approval', sessionId, approvalId, decision, message),
+      scope?: 'once' | 'session',
+    ) => ipcRenderer.invoke('desktop:local-approval', sessionId, approvalId, decision, message, scope),
     setPermissionMode: (sessionId: string, mode: 'default' | 'acceptEdits' | 'plan' | 'auto') =>
       ipcRenderer.invoke('desktop:local-mode', sessionId, mode),
     setModel: (sessionId: string, model: string) => ipcRenderer.invoke('desktop:local-model', sessionId, model),

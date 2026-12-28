@@ -1,12 +1,13 @@
 // Main-process local tool permission policy (Electron-free so it can be unit-tested directly).
 import path from 'node:path';
 import { AccessError, isBlocked, isInside, isSensitive, resolvePath } from '../pc/paths';
+import { checkShell } from './shellRules';
 import type { LocalPermissionMode, LocalRiskLevel } from './types';
 
 export type PolicyDecision =
   | { action: 'allow'; reason: string }
   | { action: 'deny'; reason: string }
-  | { action: 'ask'; risk: LocalRiskLevel; reason: string; allowSessionScope: boolean };
+  | { action: 'ask'; risk: LocalRiskLevel; reason: string; allowSessionScope: boolean; rules?: string[] };
 
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'ListDir', 'TodoWrite', 'TodoRead']);
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -117,7 +118,12 @@ export interface EvaluateToolOptions {
   blocked: string[];
   permissionMode: LocalPermissionMode;
   allowAcceptEdits: boolean;
+  /** What the person chose "Always allow" for in this chat (see `grantKey`). */
+  granted?: ReadonlySet<string>;
 }
+
+/** A rule counts only for the shell it was agreed to in. */
+export const grantKey = (toolName: string, rule: string) => `${toolName}:${rule}`;
 
 export function evaluateLocalTool(opts: EvaluateToolOptions): PolicyDecision {
   const decision = evaluateLocalToolDecision(opts);
@@ -178,7 +184,16 @@ function evaluateLocalToolDecision(opts: EvaluateToolOptions): PolicyDecision {
         };
       }
     }
-    return cmdDecision;
+    // Risky commands (deleting folders, pushing, installing) ask every time.
+    if (cmdDecision.action !== 'ask' || HIGH_RISK_CMD_PATTERNS.some((rule) => rule.re.test(cmd))) return cmdDecision;
+
+    const shell = toolName.toLowerCase() === 'powershell' ? 'powershell' : 'bash';
+    const check = checkShell(cmd, shell, projectReal, blocked);
+    if (check.lookOnly) return { action: 'allow', reason: 'Only looks at files of the selected project folder.' };
+    if (check.rules.length && check.rules.every((rule) => opts.granted?.has(grantKey(toolName, rule)))) {
+      return { action: 'allow', reason: 'Always allowed in this chat.' };
+    }
+    return { ...cmdDecision, allowSessionScope: check.rules.length > 0, rules: check.rules };
   }
 
   // 2. Read / search / list tools

@@ -26,11 +26,12 @@ import type {
   UsageEventData,
   UserMessageData,
 } from '@/realtime/types';
-import { ApprovalDialog } from '@/features/approvals/ApprovalDialog';
+import { ApprovalDialog, type ApprovalDialogProps } from '@/features/approvals/ApprovalDialog';
 import type { PendingApproval, TimelineItem } from '@/stores/sessionEvents';
 import { useMoney } from '@/lib/money';
 import { MarkdownMessage } from './MarkdownMessage';
 import { MessageMenu } from './MessageMenu';
+import { isNextStepTool } from './nextStep';
 import { isTaskListTool } from './taskList';
 import { ToolCard } from './ToolCard';
 import { SentAttachments } from './attachments';
@@ -75,7 +76,7 @@ export interface ChatEventItemProps {
   projectId?: string;
   pendingApprovals?: Record<string, PendingApproval>;
   submittingApproval?: boolean;
-  onDecideApproval?: (approvalId: string, decision: 'approve' | 'deny', message?: string) => void;
+  onDecideApproval?: ApprovalDialogProps['onDecide'];
 }
 
 export function ChatEventItem({
@@ -90,7 +91,7 @@ export function ChatEventItem({
   const money = useMoney();
   if (item.kind === 'tool') {
     // A helper agent's own list is noise here; the main list is drawn by ChatTimeline.
-    if (isTaskListTool(item)) return null;
+    if (isTaskListTool(item) || isNextStepTool(item)) return null;
     return (
       <ToolCard
         tool={item}

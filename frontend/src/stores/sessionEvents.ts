@@ -23,6 +23,7 @@ export interface PendingApproval {
   tool_input: Record<string, unknown>;
   risk_level: string;
   reason?: string | null;
+  session_rules?: string[];
   expires_at: string;
 }
 

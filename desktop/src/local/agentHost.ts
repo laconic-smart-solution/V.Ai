@@ -16,7 +16,7 @@ import { promptWithAttachments } from './attachments';
 import { readAuthUrl, serverStatus } from './mcpAuth';
 import { hostFromUrl, proxyEnv } from './mcpProxy';
 import { buildLocalSystemPrompt } from './systemPrompt';
-import { TASK_LIST_TOOL, taskListServer } from './taskList';
+import { NEXT_STEP_TOOL, TASK_LIST_TOOL, taskListServer } from './taskList';
 import { savedCost, turnCostMeter } from './turnCost';
 
 // Native dynamic import preserved when compiled to CommonJS so ESM-only SDK loads cleanly.
@@ -405,7 +405,7 @@ async function handlePrompt(
       input: Record<string, unknown>,
       opts: { signal: AbortSignal; toolUseID?: string },
     ) => {
-      if (toolName === TASK_LIST_TOOL) return { behavior: 'allow', updatedInput: input };
+      if (toolName === TASK_LIST_TOOL || toolName === NEXT_STEP_TOOL) return { behavior: 'allow', updatedInput: input };
       const decision = await requestApprovalFromMain(toolName, input, opts.toolUseID, opts.signal);
       if (decision.allow) {
         let updatedInput = input;

@@ -21,6 +21,8 @@ export interface LocalApprovalRequest {
   risk_level: LocalRiskLevel;
   reason: string;
   cwd: string;
+  /** What "Always allow" would cover in this chat; absent when it is not offered. */
+  session_rules?: string[];
   expires_at: string;
 }
 

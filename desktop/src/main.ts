@@ -400,7 +400,7 @@ function registerIpc(): void {
   });
   ipcMain.handle(
     'desktop:local-approval',
-    (event, sessionId: unknown, approvalId: unknown, decision: unknown, message: unknown) => {
+    (event, sessionId: unknown, approvalId: unknown, decision: unknown, message: unknown, scope: unknown) => {
       if (
         !asker(event) ||
         typeof sessionId !== 'string' ||
@@ -409,7 +409,13 @@ function registerIpc(): void {
       ) {
         return { ok: false, error: 'Bad request' };
       }
-      return decideLocalApproval(sessionId, approvalId, decision, typeof message === 'string' ? message : undefined);
+      return decideLocalApproval(
+        sessionId,
+        approvalId,
+        decision,
+        typeof message === 'string' ? message : undefined,
+        scope === 'session' ? 'session' : 'once',
+      );
     },
   );
   ipcMain.handle('desktop:local-mode', (event, sessionId: unknown, mode: unknown) => {

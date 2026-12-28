@@ -4,67 +4,69 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApprovalDialog } from '@/features/approvals/ApprovalDialog';
 import type { PendingApproval } from '@/stores/sessionEvents';
 
-const baseApproval: PendingApproval = {
-  approval_id: 'appr-1',
-  session_id: 'sess-1',
-  tool_name: 'Write',
-  tool_input: { file_path: 'app.py' },
+const command: PendingApproval = {
+  approval_id: 'a1',
+  session_id: 's1',
+  tool_name: 'Bash',
+  tool_input: { command: 'npm test', description: 'Run the tests' },
   risk_level: 'medium',
-  reason: 'File writes require approval',
+  reason: 'Policy text (cwd: D:/demo)',
+  session_rules: ['npm test *'],
   expires_at: new Date(Date.now() + 90_000).toISOString(),
 };
 
+function show(approval: PendingApproval) {
+  const onDecide = vi.fn();
+  render(<ApprovalDialog approval={approval} onDecide={onDecide} />);
+  return onDecide;
+}
+
 describe('ApprovalDialog', () => {
-  it('approves a medium-risk tool in a single click with optional message', async () => {
-    const user = userEvent.setup();
-    const onDecide = vi.fn();
-    render(<ApprovalDialog approval={baseApproval} onDecide={onDecide} />);
-
-    expect(screen.getByText('Tool approval required')).toBeInTheDocument();
-    expect(screen.getByText('app.py')).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/optional message/i), 'Looks good');
-    await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(onDecide).toHaveBeenCalledWith('appr-1', 'approve', 'Looks good');
+  it('asks one question and allows once or always', async () => {
+    const onDecide = show(command);
+    expect(screen.getByText('Allow Claude to run this command?')).toBeInTheDocument();
+    expect(screen.getByText('Run the tests')).toBeInTheDocument();
+    expect(screen.getByText('npm test')).toBeInTheDocument();
+    expect(screen.queryByText(/policy/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    expect(onDecide).toHaveBeenLastCalledWith('a1', 'approve');
+    const always = screen.getByRole('button', { name: 'Always allow' });
+    expect(always).toHaveAttribute('title', expect.stringContaining('npm test *'));
+    await userEvent.click(always);
+    expect(onDecide).toHaveBeenLastCalledWith('a1', 'approve', undefined, 'session');
   });
 
-  it('requires an extra confirmation click for high-risk approvals', async () => {
-    const user = userEvent.setup();
-    const onDecide = vi.fn();
-    const highRisk: PendingApproval = {
-      ...baseApproval,
-      approval_id: 'appr-high',
-      tool_name: 'Bash',
-      tool_input: { command: 'rm -rf dist/ && git push --force' },
-      risk_level: 'high',
-    };
-
-    render(<ApprovalDialog approval={highRisk} onDecide={onDecide} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(/High-risk action/i);
-
-    // First click arms confirmation
-    await user.click(screen.getByRole('button', { name: /approve high-risk action/i }));
-    expect(onDecide).not.toHaveBeenCalled();
-
-    // Second click actually approves
-    await user.click(screen.getByRole('button', { name: /click again to confirm approve/i }));
-    expect(onDecide).toHaveBeenCalledWith('appr-high', 'approve', undefined);
+  it('warns about risky commands and never offers to always allow them', async () => {
+    const onDecide = show({ ...command, tool_input: { command: 'git push' }, risk_level: 'high', session_rules: undefined });
+    expect(screen.getByText(/can delete files/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Always allow' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    expect(onDecide).toHaveBeenCalledWith('a1', 'deny');
   });
 
-  it('supports denying immediately and disables approve when expired', async () => {
-    const user = userEvent.setup();
-    const onDecide = vi.fn();
-    const expired: PendingApproval = {
-      ...baseApproval,
-      approval_id: 'appr-exp',
-      expires_at: new Date(Date.now() - 5_000).toISOString(),
-    };
+  it('names the file of an edit without its folder', () => {
+    show({ ...command, tool_name: 'Edit', tool_input: { file_path: 'D:\\demo\\app.py' }, session_rules: undefined });
+    expect(screen.getByText('Allow Claude to edit app.py?')).toBeInTheDocument();
+    expect(screen.getByText('D:\\demo\\app.py')).toBeInTheDocument();
+  });
 
-    render(<ApprovalDialog approval={expired} onDecide={onDecide} />);
-    expect(screen.getByText('Expired')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^approve$/i })).toBeDisabled();
+  it('cannot be allowed after it timed out', () => {
+    show({ ...command, expires_at: new Date(Date.now() - 5_000).toISOString() });
+    expect(screen.getByText('This request timed out.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Always allow' })).toBeDisabled();
+  });
 
-    await user.click(screen.getByRole('button', { name: /^deny$/i }));
-    expect(onDecide).toHaveBeenCalledWith('appr-exp', 'deny', undefined);
+  it('sends the answers to a question', async () => {
+    const onDecide = show({
+      ...command,
+      tool_name: 'AskUserQuestion',
+      tool_input: { questions: [{ question: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] }] },
+      session_rules: undefined,
+    });
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Blue' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(onDecide).toHaveBeenCalledWith('a1', 'approve', '{"Which color?":"Blue"}');
   });
 });

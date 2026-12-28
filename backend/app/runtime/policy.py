@@ -14,7 +14,10 @@ from app.core.config import REPO_ROOT
 DEFAULT_POLICY_FILE = REPO_ROOT / "agent-runtime" / "policies" / "command-policy.json"
 _SEGMENT_SPLIT = re.compile(r"\|\||&&|[;|&\n\r]")
 _SUBSTITUTION = re.compile(r"\$\(|`|<\(|>\(")
-_REDIRECT = re.compile(r"(^|[^0-9&])>{1,2}(?!&)")
+_HARMLESS_REDIRECT = re.compile(r"(?<!\S)(?:\d|&)?>{1,2}\s*(?:&\d|/dev/null|\$null)(?=[\s;|&]|$)", re.I)
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_PARENT_FOLDER = re.compile(r"""(?:^|[\s"'=:\\/])\.\.(?:[\s"'\\/]|$)""")
+_REDIRECT = re.compile(r">(?!&\d)")
 
 
 class CommandRisk(StrEnum):
@@ -47,6 +50,16 @@ class CommandPolicy:
     def segments(command: str) -> list[str]:
         return [s.strip() for s in _SEGMENT_SPLIT.split(command) if s.strip()]
 
+    @staticmethod
+    def _plain(command: str) -> str:
+        """The command without thrown-away output, and with no separators left inside quotes.
+
+        Returned unchanged when the quoting is not simple enough to be sure what is inside.
+        """
+        if re.search(r"""\\["']|#|<<|[\u2013-\u201f]""", command) or re.search(r"[\"']", _QUOTED.sub("", command)):
+            return command
+        return _HARMLESS_REDIRECT.sub("", _QUOTED.sub(lambda m: re.sub(r"[;|&<>\n\r]", "_", m.group()), command))
+
     def classify(self, command: str) -> CommandDecision:
         command = command.strip()
         if not command:
@@ -63,8 +76,12 @@ class CommandPolicy:
                     )
         if _SUBSTITUTION.search(command):
             return CommandDecision(CommandRisk.NORMAL, "Command uses shell substitution")
-        if _REDIRECT.search(command):
+        plain = self._plain(command)
+        if _REDIRECT.search(plain):
             return CommandDecision(CommandRisk.NORMAL, "Command redirects output to a file")
+        if _PARENT_FOLDER.search(command):
+            return CommandDecision(CommandRisk.NORMAL, "Command uses a parent folder")
+        segments = self.segments(plain)
         if segments and all(any(p.search(seg) for p in self.safe) for seg in segments):
             return CommandDecision(CommandRisk.SAFE, "Read-only, build or test command")
         return CommandDecision(CommandRisk.NORMAL, "Command requires approval")

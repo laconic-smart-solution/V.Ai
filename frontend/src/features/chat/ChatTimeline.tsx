@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useMemo } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { useI18n } from '@/i18n';
 import type { TimelineItem } from '@/stores/sessionEvents';
 import { ChatEventItem, type ChatEventItemProps } from './ChatEventItem';
@@ -6,6 +6,8 @@ import { EditedFilesCard } from './EditedFilesCard';
 import { groupChatTimeline } from './editSummary';
 import { type MessageActions, MessageActionsContext } from './messageActions';
 import { finishedReplies, messageKey } from './messageText';
+import { NextStepCard } from './NextStepCard';
+import { openNextStep } from './nextStep';
 import { placeTaskLists } from './taskList';
 import { StepsCard } from './StepsCard';
 import { TaskListCard } from './TaskListCard';
@@ -38,12 +40,15 @@ export function ChatTimeline({
   messageActions = NO_ACTIONS,
   running = false,
   card,
+  onAnswer,
 }: {
   items: TimelineItem[];
   messageActions?: MessageActions;
   /** Claude is still working on the newest turn. */
   running?: boolean;
   card?: TimelineCard | null;
+  /** Sends an answer to Claude's closing question. Without it the question is not shown. */
+  onAnswer?: (answer: string) => void;
 } & Omit<ChatEventItemProps, 'item' | 'active'>) {
   const { t } = useI18n();
   const context = useMemo(() => {
@@ -73,6 +78,10 @@ export function ChatTimeline({
     Object.keys(pendingApprovals ?? {}).length === 0 &&
     !(last?.kind === 'streaming' || (last?.kind === 'thinking' && last.live)) &&
     !items.slice(asked).some((item) => item.kind === 'tool' && item.status === 'running');
+
+  const nextStep = useMemo(() => (running ? null : openNextStep(items)), [items, running]);
+  // Answered or closed. The answer itself takes a moment to appear in the chat.
+  const [settled, setSettled] = useState<string>();
 
   const cardAbove = card ? messageAfter(items, card.after) : undefined;
 
@@ -109,6 +118,17 @@ export function ChatTimeline({
         <p role="status" className="animate-pulse px-1 py-1 text-sm text-muted-foreground motion-reduce:animate-none">
           {t('steps.working')}
         </p>
+      )}
+      {nextStep && onAnswer && nextStep.key !== settled && (
+        <NextStepCard
+          key={nextStep.key}
+          step={nextStep}
+          onAnswer={(answer) => {
+            setSettled(nextStep.key);
+            onAnswer(answer);
+          }}
+          onDismiss={() => setSettled(nextStep.key)}
+        />
       )}
       {!cardAbove && card?.node}
     </MessageActionsContext>

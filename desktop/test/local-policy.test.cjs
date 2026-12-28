@@ -264,7 +264,7 @@ test('auto mode approves everything that would ask, but hard refusals still appl
     // Questions to the user are still asked, and hard refusals are still refused.
     assert.equal(run('AskUserQuestion', {}).action, 'ask');
     assert.equal(run('Bash', { command: 'sudo rm file' }).action, 'deny');
-    assert.equal(run('Bash', { command: 'git status' }, 'default').action, 'ask');
+    assert.equal(run('Bash', { command: 'npm test' }, 'default').action, 'ask');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

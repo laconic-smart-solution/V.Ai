@@ -11,7 +11,6 @@ import {
   Laptop,
   PanelRightOpen,
   RefreshCw,
-  ShieldAlert,
 } from 'lucide-react';
 import {
   type FormEvent,
@@ -42,7 +41,9 @@ import {
   PendingAttachments,
 } from '@/features/chat/attachments';
 import { ChaptersMenu } from '@/features/chat/ChaptersMenu';
+import type { ApprovalScope } from '@/features/approvals/ApprovalDialog';
 import { ChatTimeline } from '@/features/chat/ChatTimeline';
+import { ModePicker } from '@/features/chat/ModePicker';
 import { SendButton } from '@/features/chat/SendButton';
 import { newestUserMessage } from '@/features/chat/messageText';
 import { ModelSwitcher } from '@/features/chat/ModelPicker';
@@ -477,7 +478,7 @@ export function LocalSessionPage() {
     if (!stickToBottom) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [timeline, stickToBottom, sessionQuery.isPending]);
+  }, [timeline, stream?.status, stickToBottom, sessionQuery.isPending]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -542,17 +543,22 @@ export function LocalSessionPage() {
     await sendMessage(prompt.trim(), attach.items);
   };
 
-  const sendMessage = async (content: string, pending: PendingAttachment[]) => {
+  const sendMessage = async (content: string, pending: PendingAttachment[], keepDraft = false) => {
+    const giveBack = () => {
+      setPrompt((current) => current || content);
+      if (pending.length) attach.setItems(pending);
+    };
     if (!content && pending.length === 0) return;
     if (slash.runTyped(content)) return;
     if (!sessionId || !localAgent || hostState !== 'connected' || signingIn || switchModel.isPending) return;
-    setPrompt('');
-    attach.clear();
+    if (!keepDraft) {
+      setPrompt('');
+      attach.clear();
+    }
     if (useSettingsStore.getState().scrollToBottomOnSend) setStickToBottom(true);
     // The agent runs on this computer, so ask the server about credit before starting a turn.
     if (content !== '/mcp' && !(await checkCredit())) {
-      setPrompt(content);
-      attach.setItems(pending);
+      giveBack();
       return;
     }
     const files = await Promise.all(
@@ -574,8 +580,7 @@ export function LocalSessionPage() {
           description: `I could not find a connector for ${wanted}.`,
           variant: 'error',
         });
-        setPrompt(content);
-        attach.setItems(pending);
+        giveBack();
         return;
       }
       const servers = await localAgent.mcp.list();
@@ -586,8 +591,7 @@ export function LocalSessionPage() {
       }
       const signedIn = await finishMcpSignIn(sessionId, ready.serverName, ready.name);
       if (!signedIn) {
-        setPrompt(content);
-        attach.setItems(pending);
+        giveBack();
         return;
       }
     }
@@ -611,16 +615,14 @@ export function LocalSessionPage() {
       )) {
         const signedIn = await finishMcpSignIn(sessionId, name);
         if (!signedIn) {
-          setPrompt(content);
-          attach.setItems(pending);
+          giveBack();
           return;
         }
       }
     }
     const res = await localAgent.sendPrompt(sessionId, content, files.length ? files : undefined);
     if (!res.ok) {
-      setPrompt(content);
-      attach.setItems(pending);
+      giveBack();
       addToast({
         title: 'Could not send prompt',
         description: res.error || 'Local agent host is not ready.',
@@ -714,11 +716,12 @@ export function LocalSessionPage() {
     approvalId: string,
     decision: 'approve' | 'deny',
     message?: string,
+    scope?: ApprovalScope,
   ) => {
     if (!sessionId || !localAgent) return;
     setSubmittingApproval(true);
     try {
-      const res = await localAgent.decideApproval(sessionId, approvalId, decision, message);
+      const res = await localAgent.decideApproval(sessionId, approvalId, decision, message, scope);
       if (res.ok) {
         resolveApprovalLocally(sessionId, approvalId);
       } else {
@@ -978,7 +981,12 @@ export function LocalSessionPage() {
                   onOpenFile={localAgent ? (p) => void openLocalFile(p) : undefined}
                   pendingApprovals={stream?.pendingApprovals}
                   submittingApproval={submittingApproval}
-                  onDecideApproval={(id, decision, msg) => void handleDecideApproval(id, decision, msg)}
+                  onDecideApproval={(id, decision, msg, scope) => void handleDecideApproval(id, decision, msg, scope)}
+                  onAnswer={
+                    localAgent && hostState === 'connected' && !isStopped && !signingIn && !switchModel.isPending
+                      ? (answer) => void sendMessage(answer, [], true)
+                      : undefined
+                  }
                 />
               )}
               {signingIn ? (
@@ -1049,11 +1057,6 @@ export function LocalSessionPage() {
         {/* Composer */}
         <form onSubmit={(e) => void handleSend(e)} className="shrink-0 px-4 pb-4">
           <div className={cn('w-full', showPanel ? 'max-w-none' : 'transcript-col')}>
-            {activeApproval && (
-              <div className="mb-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                Resolve the pending tool approval before sending another message.
-              </div>
-            )}
             <div
               {...attach.dropProps}
               className={cn(
@@ -1104,18 +1107,20 @@ export function LocalSessionPage() {
                   ) : (
                     <span className="truncate">{modelLabel(session.model)}</span>
                   )}
+                  {localAgent && (
+                    <ModePicker
+                      place="local"
+                      savedMode={session.permission_mode}
+                      disabled={isStopped || switchMode.isPending}
+                      onChangeMode={(mode) => switchMode.mutate(mode)}
+                    />
+                  )}
                 </div>
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                   {(stream?.totalEstimatedCostUsd ?? 0) > 0 && (
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">
                       {money.cost(stream?.totalEstimatedCostUsd)} est.
                     </span>
-                  )}
-                  {pendingApprovals.length > 0 && (
-                    <Badge variant="warning" className="gap-1">
-                      <ShieldAlert className="h-3 w-3" />
-                      {pendingApprovals.length} pending
-                    </Badge>
                   )}
                   {(effectiveStatus === 'STOPPED' || effectiveStatus === 'FAILED') && <StatusBadge status={effectiveStatus} />}
                   {localAgent && hostState !== 'connected' && !isStopped && (

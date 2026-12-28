@@ -83,6 +83,8 @@ export interface PermissionRequestData {
   tool_input: Record<string, unknown>;
   risk_level: RiskLevel | string;
   reason?: string | null;
+  /** What "Always allow" would cover in this chat; only for chats on this computer. */
+  session_rules?: string[];
   expires_at: string;
 }
 
