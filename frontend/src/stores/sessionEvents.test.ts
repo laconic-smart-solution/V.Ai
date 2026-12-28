@@ -103,7 +103,7 @@ describe('sessionEvents store', () => {
     expect(reopened.localHistorySequence).toBe(100);
   });
 
-  it('keeps only the first Initialized line when a chat is reopened', () => {
+  it('leaves out the lines about Claude starting', () => {
     const events: SessionEventEnvelope[] = [
       {
         event_id: 'init-1',
@@ -134,8 +134,7 @@ describe('sessionEvents store', () => {
     const inits = timeline.filter(
       (item) => item.kind === 'event' && item.event.type === 'system' && (item.event.data as { subtype?: string }).subtype === 'init',
     );
-    expect(inits).toHaveLength(1);
-    expect(inits[0]?.kind === 'event' && inits[0].event.event_id).toBe('init-1');
+    expect(inits).toHaveLength(0);
   });
 
   it('hides recovered model retries and keeps only the latest unresolved retry', () => {

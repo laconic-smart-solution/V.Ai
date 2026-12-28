@@ -102,6 +102,7 @@ class AgentRunner:
         self.client_model: str | None = None
         self.client: Any = None
         self.turn_active = False
+        self.interrupted = False  # the user pressed Stop during this turn
         self.stop_requested = asyncio.Event()
         self.instance_id: uuid.UUID | None = None
         self.task: asyncio.Task | None = None
@@ -249,6 +250,7 @@ class AgentRunner:
 
     async def _turn(self, client: Any, prompt: str, translator: MessageTranslator, ctx: dict[str, Any]) -> None:
         self.turn_active = True
+        self.interrupted = False
         await self._set_status(SessionStatus.RUNNING)
         result_seen = False
         try:
@@ -259,7 +261,12 @@ class AgentRunner:
             async for msg in client.receive_response():
                 prev_sdk_id = translator.sdk_session_id
                 rows = self.meter.turn_rows(msg) if type(msg).__name__ == "ResultMessage" else None
+                stopped = rows is not None and self.interrupted and (
+                    msg.is_error or str(getattr(msg, "terminal_reason", None) or "").startswith("aborted"))
                 for type_, data in translator.translate(msg):
+                    if stopped and type_ == EventType.SESSION_COMPLETED:
+                        data |= {"subtype": "interrupted", "is_error": False}
+                        data.pop("errors", None)
                     if rows is not None and type_ == EventType.SESSION_COMPLETED:
                         data |= {"estimated_cost_usd": float(_cost(rows)), **TURN}
                     await self._emit(type_, data)
@@ -267,7 +274,7 @@ class AgentRunner:
                     await self._save_sdk_session_id(translator.sdk_session_id)
                 if rows is not None:
                     result_seen = True
-                    await self._on_result(msg, rows, ctx)
+                    await self._on_result(msg, rows, ctx, failed=msg.is_error and not stopped)
         finally:
             self.turn_active = False
         if not result_seen:
@@ -278,8 +285,9 @@ class AgentRunner:
             await db.execute(update(CodingSession).where(CodingSession.id == self.session_id)
                              .values(sdk_session_id=sdk_id))
 
-    async def _on_result(self, result: Any, rows: list[dict[str, Any]], ctx: dict[str, Any]) -> None:
-        status = SessionStatus.FAILED if result.is_error and result.subtype != "error_max_turns" else SessionStatus.COMPLETED
+    async def _on_result(self, result: Any, rows: list[dict[str, Any]], ctx: dict[str, Any], *,
+                         failed: bool) -> None:
+        status = SessionStatus.FAILED if failed and result.subtype != "error_max_turns" else SessionStatus.COMPLETED
         if self.stop_requested.is_set():
             status = SessionStatus.STOPPED
         in_tokens = sum(r["input_tokens"] for r in rows)
@@ -290,7 +298,7 @@ class AgentRunner:
             await usage.record(user_id=ctx["user_id"], workspace_id=ctx["workspace_id"],
                                project_id=ctx["project_id"], session_id=self.session_id, rows=rows,
                                api_requests=max(1, int(result.num_turns or 1)),
-                               request_status="ERROR" if result.is_error else "SUCCESS",
+                               request_status="ERROR" if failed else "SUCCESS",
                                external_id=getattr(result, "uuid", None) or f"{result.session_id}:{uuid.uuid4()}",
                                cost_source=CostSource.CLAUDE_CODE_ESTIMATE)
             await db.execute(update(CodingSession).where(CodingSession.id == self.session_id).values(
@@ -299,7 +307,7 @@ class AgentRunner:
                 total_output_tokens=CodingSession.total_output_tokens + out_tokens,
                 estimated_cost_usd=CodingSession.estimated_cost_usd + cost,
                 sdk_session_id=result.session_id,
-                error_message=(result.subtype if result.is_error else None),
+                error_message=(result.subtype if failed else None),
             ))
             user = await db.get(User, ctx["user_id"])
             crossed = await usage.check_alerts(user) if user else []
@@ -354,9 +362,11 @@ class AgentRunner:
             self.model = cmd["model"]
         elif kind == "interrupt":
             if self.client is not None and self.turn_active:
+                self.interrupted = True
                 await self.client.interrupt()
         elif kind == "stop":
             self.stop_requested.set()
+            self.interrupted = True
             self.coordinator.cancel_all()
             if self.client is not None and self.turn_active:
                 with contextlib.suppress(Exception):

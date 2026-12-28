@@ -813,6 +813,25 @@ export function interruptLocalSession(sessionId: string): { ok: boolean } {
   const active = sessions.get(sessionId);
   if (!active) return { ok: false };
   active.child.postMessage({ type: 'interrupt' } satisfies MainToHostMessage);
+  // Nobody will answer these now, and an open one blocks the next message.
+  for (const [approvalId, { approval }] of active.pendingApprovals) {
+    const event: LocalSessionEvent = {
+      event_id: crypto.randomUUID(),
+      session_id: sessionId,
+      sequence: null,
+      type: 'permission_resolved',
+      data: { approval_id: approvalId, tool_name: approval.tool_name, status: 'CANCELLED', decided_by: 'developer' },
+      created_at: new Date().toISOString(),
+    };
+    sendToRenderer(active.window, 'desktop:local-event', event);
+    active.uploadQueue.push({
+      client_event_id: event.event_id,
+      type: event.type,
+      data: event.data,
+      created_at: event.created_at,
+    });
+  }
+  active.pendingApprovals.clear();
   return { ok: true };
 }
 

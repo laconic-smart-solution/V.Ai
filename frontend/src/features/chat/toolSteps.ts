@@ -47,7 +47,9 @@ const text = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** One line that says what a tool did, or is doing. */
-export function toolLabel(tool: MergedToolItem, running: boolean, t: Translate): string {
+export function toolLabel(tool: MergedToolItem, active: boolean, t: Translate): string {
+  // A step the person stopped did not finish, so it is not "Ran" or "Edited".
+  const running = active || tool.status === 'stopped';
   const { name, input } = tool;
   const description = text(input.description);
   if (SHELL.has(name)) {
@@ -150,7 +152,7 @@ export function groupSteps<T extends { kind: string }>(items: (TimelineItem | T)
         continue;
       }
       // The step itself shows that it was allowed. Waiting and denied approvals stay visible.
-      if (type === 'permission_resolved' && status(item) === 'APPROVED') continue;
+      if (type === 'permission_resolved' && ['APPROVED', 'CANCELLED'].includes(status(item))) continue;
       if (type === 'permission_request' && settled.has(approvalId(item))) continue;
       if (type === 'session_status' && USUAL_STATUS.has(status(item))) continue;
     }

@@ -44,6 +44,11 @@ let activeQuery: {
   setPermissionMode?: (m: string) => Promise<void>;
 } | null = null;
 let authBusy = false;
+/** The person pressed Stop during this turn. */
+let stopRequested = false;
+let stopTimer: ReturnType<typeof setTimeout> | null = null;
+/** Claude ends a stopped turn itself and saves it. If it does not answer, it is closed after this. */
+const STOP_GRACE_MS = 5000;
 
 const pendingApprovals = new Map<
   string,
@@ -346,6 +351,7 @@ async function handlePrompt(
     return;
   }
 
+  stopRequested = false;
   emitEvent('user_message', { content, command_id: commandId, ...(attachments.length ? { attachments } : {}) }, true);
   emitEvent('session_status', { status: 'RUNNING', previous: 'CREATED' }, true);
 
@@ -374,6 +380,7 @@ async function handlePrompt(
 
   const abortController = new AbortController();
   activeAbort = abortController;
+  if (stopRequested) abortController.abort();
 
   const claudeMd = readUntrustedClaudeMd(config.projectFolder);
   const systemPrompt = buildLocalSystemPrompt(Object.keys(mcpServers), claudeMd);
@@ -442,6 +449,15 @@ async function handlePrompt(
   const costOfTurn = turnCostMeter(savedCost(config.claudeConfigDir, sdkSessionId));
 
   let isError = false;
+  let ended = false;
+  // Text on screen that Claude has not sent as a finished message yet, by helper agent.
+  const unfinished = new Map<string | null, string>();
+  const keepUnfinished = () => {
+    for (const [parent, text] of unfinished) {
+      if (text.trim()) emitEvent('assistant_message', { content: text, model, parent_tool_use_id: parent }, true);
+    }
+    unfinished.clear();
+  };
   try {
     const stream = queryFn({ prompt: promptWithAttachments(content, attachments), options: sdkOptions });
     activeQuery = stream;
@@ -477,6 +493,7 @@ async function handlePrompt(
         if (ev.type === 'content_block_delta') {
           const delta = (ev.delta as Record<string, unknown>) ?? {};
           if (delta.type === 'text_delta' && typeof delta.text === 'string') {
+            unfinished.set(parentToolUseId, (unfinished.get(parentToolUseId) ?? '') + delta.text);
             emitEvent(
               'text_delta',
               { text: delta.text, index: ev.index, parent_tool_use_id: parentToolUseId },
@@ -525,6 +542,7 @@ async function handlePrompt(
           }
         }
         if (textParts.length > 0) {
+          unfinished.delete(parentToolUseId);
           emitEvent(
             'assistant_message',
             {
@@ -587,6 +605,10 @@ async function handlePrompt(
           sdkSessionId = sid;
           send({ type: 'sdk_session_id', sdkSessionId: sid });
         }
+        const stopped =
+          stopRequested && (Boolean(msg.is_error) || String(msg.terminal_reason ?? '').startsWith('aborted'));
+        if (stopped) keepUnfinished();
+        ended = true;
         const usage = (msg.usage as Record<string, unknown>) ?? {};
         const totalCost = Number(msg.total_cost_usd ?? 0);
         const cost = {
@@ -607,16 +629,16 @@ async function handlePrompt(
           },
           true,
         );
-        isError = Boolean(msg.is_error);
+        isError = Boolean(msg.is_error) && !stopped;
         emitEvent(
           'session_completed',
           {
-            subtype: msg.subtype,
+            subtype: stopped ? 'interrupted' : msg.subtype,
             is_error: isError,
             num_turns: msg.num_turns,
             duration_ms: msg.duration_ms,
             ...cost,
-            errors: msg.errors,
+            errors: stopped ? undefined : msg.errors,
           },
           true,
         );
@@ -629,11 +651,20 @@ async function handlePrompt(
       true,
     );
   } catch (err) {
+    if (stopRequested) {
+      // Closing Claude ends the stream with an error, but the person asked for it.
+      keepUnfinished();
+      if (!ended) emitEvent('session_completed', { subtype: 'interrupted', is_error: false }, true);
+      emitEvent('session_status', { status: isError ? 'FAILED' : 'COMPLETED', previous: 'RUNNING' }, true);
+      return;
+    }
     isError = true;
     const message = err instanceof Error ? err.message : String(err);
     emitEvent('error', { code: 'LOCAL_RUNTIME_ERROR', message }, true);
     emitEvent('session_status', { status: 'FAILED', reason: 'LOCAL_RUNTIME_ERROR' }, true);
   } finally {
+    if (stopTimer) clearTimeout(stopTimer);
+    stopTimer = null;
     activeQuery = null;
     activeAbort = null;
     send({ type: 'turn_done', isError });
@@ -690,10 +721,14 @@ port.on('message', (ev) => {
       break;
     }
     case 'interrupt': {
+      stopRequested = true;
       if (activeQuery?.interrupt) {
-        void activeQuery.interrupt().catch(() => {});
+        const turn = activeAbort;
+        void activeQuery.interrupt().catch(() => turn?.abort());
+        stopTimer ??= setTimeout(() => turn?.abort(), STOP_GRACE_MS);
+      } else {
+        activeAbort?.abort();
       }
-      activeAbort?.abort();
       for (const [, p] of pendingApprovals) {
         p.resolve({ allow: false, message: 'Interrupted by developer' });
       }

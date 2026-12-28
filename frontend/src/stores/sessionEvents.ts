@@ -442,7 +442,8 @@ export interface MergedToolItem {
   tool_use_id: string;
   name: string;
   input: Record<string, unknown>;
-  status: 'running' | 'completed' | 'failed';
+  /** `stopped`: the person ended the turn while this step was open. */
+  status: 'running' | 'completed' | 'failed' | 'stopped';
   result?: string;
   imagePath?: string;
   isError?: boolean;
@@ -474,7 +475,7 @@ export interface ThinkingTimelineItem {
 
 export type TimelineItem = MergedToolItem | EventTimelineItem | StreamingTimelineItem | ThinkingTimelineItem;
 
-const HIDDEN_SYSTEM_SUBTYPES = new Set(['status', 'thinking_tokens']);
+const HIDDEN_SYSTEM_SUBTYPES = new Set(['init', 'status', 'thinking_tokens']);
 const RETRY_SYSTEM_SUBTYPES = new Set(['api_error', 'api_retry']);
 
 function systemSubtype(event: SessionEventEnvelope): string {
@@ -523,7 +524,6 @@ export function buildTimeline(
   const rootItems: TimelineItem[] = [];
   const toolMap = new Map<string, MergedToolItem>();
   const retryIds = visibleRetryIds(events);
-  let sawInit = false;
 
   const appendToTarget = (item: TimelineItem, parentId?: string | null) => {
     if (parentId && toolMap.has(parentId)) {
@@ -602,10 +602,6 @@ export function buildTimeline(
       const subtype = systemSubtype(ev);
       if (HIDDEN_SYSTEM_SUBTYPES.has(subtype)) continue;
       if (RETRY_SYSTEM_SUBTYPES.has(subtype) && !retryIds.has(ev.event_id)) continue;
-      if (subtype === 'init') {
-        if (sawInit) continue;
-        sawInit = true;
-      }
     }
 
     const parentId = (ev.data as { parent_tool_use_id?: string | null }).parent_tool_use_id;

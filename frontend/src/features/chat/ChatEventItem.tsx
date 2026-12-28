@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   Coins,
-  Info,
   ShieldCheck,
   ShieldX,
 } from 'lucide-react';
@@ -89,6 +88,7 @@ export function ChatEventItem({
   onDecideApproval,
 }: ChatEventItemProps) {
   const money = useMoney();
+  const { t } = useI18n();
   if (item.kind === 'tool') {
     // A helper agent's own list is noise here; the main list is drawn by ChatTimeline.
     if (isTaskListTool(item) || isNextStepTool(item)) return null;
@@ -182,16 +182,6 @@ export function ChatEventItem({
           </div>
         );
       }
-      if (d.subtype === 'init') {
-        return (
-          <div className="flex flex-wrap items-center gap-1.5 rounded border border-border/60 bg-muted/30 px-2.5 py-1 text-[11px] text-muted-foreground">
-            <Info className="h-3.5 w-3.5 shrink-0" />
-            <span>Initialized</span>
-            {d.model && <span className="font-mono text-foreground">{d.model}</span>}
-            {Array.isArray(d.tools) && <span>· {d.tools.length} tools</span>}
-          </div>
-        );
-      }
       if (d.subtype === 'api_error' || d.subtype === 'api_retry') {
         const retry =
           typeof d.retryAttempt === 'number' && typeof d.maxRetries === 'number'
@@ -274,6 +264,9 @@ export function ChatEventItem({
 
     case 'session_completed': {
       const d = event.data as unknown as SessionCompletedData;
+      if (d.subtype === 'interrupted') {
+        return <p className="px-1 py-1 text-sm text-muted-foreground">{t('steps.stopped')}</p>;
+      }
       if (d.is_error) {
         const detail = Array.isArray(d.errors) ? d.errors.filter(Boolean).join(' ') : '';
         return (

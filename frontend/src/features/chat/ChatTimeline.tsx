@@ -9,6 +9,7 @@ import { finishedReplies, messageKey } from './messageText';
 import { NextStepCard } from './NextStepCard';
 import { openNextStep } from './nextStep';
 import { placeTaskLists } from './taskList';
+import { quietStops } from './stoppedTurn';
 import { StepsCard } from './StepsCard';
 import { TaskListCard } from './TaskListCard';
 import { groupSteps } from './toolSteps';
@@ -87,7 +88,7 @@ export function ChatTimeline({
 
   return (
     <MessageActionsContext value={context}>
-      {groupSteps(placeTaskLists(groupChatTimeline(items))).map((item) =>
+      {groupSteps(placeTaskLists(groupChatTimeline(quietStops(items)))).map((item) =>
         item.kind === 'tasks' ? (
           <TaskListCard key={item.key} intro={item.intro} steps={item.steps} active={item.active} />
         ) : item.kind === 'edits' ? (

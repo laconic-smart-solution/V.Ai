@@ -87,7 +87,7 @@ async def test_runner_reports_the_cost_of_each_turn(tmp_path):
     runner = AgentRunner(SimpleNamespace(), uuid.uuid4(), "lease", uuid.uuid4())
     recorded, events = [], []
 
-    async def on_result(_result, rows, _ctx):
+    async def on_result(_result, rows, _ctx, *, failed):
         recorded.append(_cost(rows))
 
     async def emit(kind, data):
