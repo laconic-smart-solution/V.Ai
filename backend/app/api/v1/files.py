@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import secrets
 import uuid
 from typing import Literal
 
@@ -8,7 +11,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import ContainerDep, CtxDep, CurrentUser, FileServiceDep, ProjectServiceDep, WorkspaceServiceDep
-from app.core.errors import ValidationFailedError
+from app.core.errors import NotFoundError, ValidationFailedError
+from app.files.preview import PREVIEW_HEADERS, content_type, preview_path, with_storage
 from app.schemas.common import ERROR_RESPONSES
 
 router = APIRouter(prefix="/files", tags=["files"], responses=ERROR_RESPONSES)
@@ -122,6 +126,43 @@ async def download_file(user: CurrentUser, files: FileServiceDep, workspaces: Wo
     ws, project = await _scope(project_id, user, workspaces, projects)
     p = files.download_path(ws, project, path)
     return FileResponse(p, filename=p.name, media_type="application/octet-stream")
+
+
+class PreviewLinkIn(BaseModel):
+    project_id: uuid.UUID
+
+
+PREVIEW_TTL_SECONDS = 2 * 60 * 60
+
+
+@router.post("/preview-link", summary="Temporary address for running a project's web pages in the preview")
+async def create_preview_link(body: PreviewLinkIn, user: CurrentUser, projects: ProjectServiceDep,
+                              container: ContainerDep) -> dict:
+    await projects.get_owned(body.project_id, user.id)
+    token = secrets.token_urlsafe(32)
+    await container.broker.set(f"preview:{token}", json.dumps([str(user.id), str(body.project_id)]),
+                               PREVIEW_TTL_SECONDS)
+    return {"path": f"/files/preview/{token}/"}
+
+
+@router.get("/preview/{token}/{path:path}", include_in_schema=False)
+async def preview_file(token: str, path: str, files: FileServiceDep, workspaces: WorkspaceServiceDep,
+                       projects: ProjectServiceDep, container: ContainerDep) -> Response:
+    """A page and the files it loads. A frame cannot send a sign-in, so the address itself is the pass."""
+    key = f"preview:{token}"
+    saved = await container.broker.get(key)
+    if not saved:
+        raise NotFoundError("This preview has expired. Refresh it to continue.")
+    await container.broker.expire(key, PREVIEW_TTL_SECONDS)
+    user_id, project_id = (uuid.UUID(value) for value in json.loads(saved))
+    project = await projects.get_owned(project_id, user_id)
+    ws = await workspaces.get_for_owner(user_id)
+    file = preview_path(files.sandbox(ws, project), path)
+    media_type = content_type(file)
+    if media_type.startswith("text/html"):
+        page = with_storage(await asyncio.to_thread(file.read_bytes))
+        return Response(page, media_type=media_type, headers=PREVIEW_HEADERS)
+    return FileResponse(file, media_type=media_type, headers=PREVIEW_HEADERS)
 
 
 @router.get("/search", summary="Search file names and contents")

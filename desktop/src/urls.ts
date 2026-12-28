@@ -42,6 +42,11 @@ export function isApiPath(pathname: string): boolean {
   return pathname === '/api' || pathname.startsWith('/api/');
 }
 
+/** A project's own page or a file it loads, shown in the preview frame. */
+export function isPreviewPath(pathname: string): boolean {
+  return /^\/api\/v1\/files\/preview\/[^/]+\//.test(pathname);
+}
+
 /** Where a bundled web file lives, or null when the path would leave the web folder. */
 export function resolveWebFile(webDir: string, pathname: string): string | null {
   let decoded: string;

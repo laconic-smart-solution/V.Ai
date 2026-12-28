@@ -44,3 +44,10 @@ test('only session and project deep links are accepted', () => {
     assert.equal(urls.parseDeepLink(bad), null, bad);
   }
 });
+
+test('only project preview addresses may run scripts', () => {
+  assert.equal(urls.isPreviewPath('/api/v1/files/preview/abc/index.html'), true);
+  for (const other of ['/api/v1/files/download', '/api/v1/files/preview', '/api/v1/x/files/preview/a/b', '/files/preview/a/b']) {
+    assert.equal(urls.isPreviewPath(other), false, other);
+  }
+});

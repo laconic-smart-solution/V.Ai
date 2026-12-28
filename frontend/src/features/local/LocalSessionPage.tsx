@@ -45,8 +45,13 @@ import {
 } from '@/features/chat/attachments';
 import { ChaptersMenu } from '@/features/chat/ChaptersMenu';
 import { ChatTimeline } from '@/features/chat/ChatTimeline';
+import { newestUserMessage } from '@/features/chat/messageText';
 import { ModelSwitcher } from '@/features/chat/ModelPicker';
 import { modelLabel } from '@/features/chat/models';
+import { chatMode } from '@/features/chat/permissions';
+import { PermissionsCard } from '@/features/chat/PermissionsCard';
+import { useSlashCommands } from '@/features/chat/useSlashCommands';
+import { useSwitchMode } from '@/features/chat/useSwitchMode';
 import { useSwitchModel } from '@/features/chat/useSwitchModel';
 import { ImageLightbox } from '@/features/chat/ImageLightbox';
 import { type PendingAttachment, safeFileName, useAttachments } from '@/features/chat/useAttachments';
@@ -362,7 +367,7 @@ export function LocalSessionPage() {
       sessionId: session.id,
       projectFolder: session.local_folder,
       model: session.model,
-      permissionMode: 'default',
+      permissionMode: chatMode(session.permission_mode, 'local'),
       allowAcceptEdits: true,
       deviceId: session.device_id ?? undefined,
     });
@@ -402,7 +407,7 @@ export function LocalSessionPage() {
             sessionId: session.id,
             projectFolder: folder,
             model: session.model,
-            permissionMode: 'default',
+            permissionMode: chatMode(session.permission_mode, 'local'),
             allowAcceptEdits: true,
             deviceId: session.device_id ?? undefined,
           }),
@@ -491,6 +496,46 @@ export function LocalSessionPage() {
     if (sessionId) await localAgent?.setModel?.(sessionId, model);
   });
 
+  const switchMode = useSwitchMode(sessionId, async (mode) => {
+    // Not running yet is fine here too.
+    if (sessionId) await localAgent?.setPermissionMode(sessionId, mode);
+  });
+  const [permissions, setPermissions] = useState<{ sessionId: string; id: number; after?: string } | null>(null);
+  const slash = useSlashCommands(
+    sessionId && localAgent
+      ? [
+          {
+            name: 'permissions',
+            hint: 'slash.permissions',
+            run: () =>
+              setPermissions((prev) => ({
+                sessionId,
+                id: (prev?.id ?? 0) + 1,
+                after: newestUserMessage(timeline),
+              })),
+          },
+        ]
+      : [],
+    prompt,
+    setPrompt,
+  );
+  const permissionsCard =
+    permissions && permissions.sessionId === sessionId
+      ? {
+          after: permissions.after,
+          node: (
+            <PermissionsCard
+              key={permissions.id}
+              place="local"
+              savedMode={session?.permission_mode}
+              events={stream?.events ?? []}
+              disabled={!session || switchMode.isPending}
+              onChangeMode={(mode) => switchMode.mutate(mode)}
+            />
+          ),
+        }
+      : null;
+
   const handleSend = async (e?: FormEvent) => {
     e?.preventDefault();
     await sendMessage(prompt.trim(), attach.items);
@@ -498,6 +543,7 @@ export function LocalSessionPage() {
 
   const sendMessage = async (content: string, pending: PendingAttachment[]) => {
     if (!content && pending.length === 0) return;
+    if (slash.runTyped(content)) return;
     if (!sessionId || !localAgent || hostState !== 'connected' || signingIn || switchModel.isPending) return;
     setPrompt('');
     attach.clear();
@@ -656,6 +702,7 @@ export function LocalSessionPage() {
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSend();
@@ -911,7 +958,7 @@ export function LocalSessionPage() {
             aria-label="Chat transcript"
           >
             <div className={cn('w-full space-y-3', showPanel ? 'max-w-none' : 'transcript-col')}>
-              {timeline.length === 0 ? (
+              {timeline.length === 0 && !permissionsCard ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   Ready on this computer. Send a prompt below to work in{' '}
                   <span className="font-mono">{projectFolder || 'your folder'}</span>.
@@ -919,6 +966,7 @@ export function LocalSessionPage() {
               ) : (
                 <ChatTimeline
                   items={timeline}
+                  card={permissionsCard}
                   messageActions={actions}
                   running={isRunning || effectiveStatus === 'WAITING_FOR_APPROVAL' || Boolean(activeApproval)}
                   onOpenFile={localAgent ? (p) => void openLocalFile(p) : undefined}
@@ -1003,12 +1051,14 @@ export function LocalSessionPage() {
             <div
               {...attach.dropProps}
               className={cn(
-                'rounded-3xl border bg-card p-2 shadow-[0_10px_30px_-22px_rgb(0_0_0/0.7)] transition-colors focus-within:border-ring',
+                'relative rounded-3xl border bg-card p-2 shadow-[0_10px_30px_-22px_rgb(0_0_0/0.7)] transition-colors focus-within:border-ring',
                 isRunning ? 'border-primary/50' : 'border-border',
               )}
             >
+              {slash.menu}
               <PendingAttachments items={attach.items} onRemove={attach.remove} />
               <Textarea
+                {...slash.inputProps}
                 ref={composerRef}
                 onPaste={attach.onPaste}
                 aria-label="Prompt message"

@@ -50,8 +50,12 @@ import {
 import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
 import { ChaptersMenu } from './ChaptersMenu';
 import { ChatTimeline } from './ChatTimeline';
+import { newestUserMessage } from './messageText';
 import { ModelSwitcher } from './ModelPicker';
 import { DEFAULT_MODEL, modelLabel, MODELS } from './models';
+import { PermissionsCard } from './PermissionsCard';
+import { useSlashCommands } from './useSlashCommands';
+import { useSwitchMode } from './useSwitchMode';
 import { useSwitchModel } from './useSwitchModel';
 import { loadEarlierEvents, useMessageActions } from './useMessageActions';
 import { rememberPreview, safeFileName, useAttachments } from './useAttachments';
@@ -358,17 +362,6 @@ export function ChatPanel({
     }
   }, [hasApproval]);
 
-  // Every chat asks before running commands. Older ones may still be saved as read-only ("plan"),
-  // which nothing on screen can change any more.
-  const oldMode = !isMockMode && activeSessionMeta && activeSessionMeta.permission_mode !== 'default';
-  useEffect(() => {
-    if (!oldMode || !activeSessionId) return;
-    sessionsApi
-      .update(activeSessionId, { permission_mode: 'default' })
-      .then((saved) => queryClient.setQueryData(queryKeys.session(activeSessionId), saved))
-      .catch(() => {});
-  }, [oldMode, activeSessionId, queryClient]);
-
   const effectiveStatus = stream?.status ?? activeSessionMeta?.status ?? 'CREATED';
 
   const initModel = stream?.initInfo?.model;
@@ -428,6 +421,42 @@ export function ChatPanel({
   });
 
   const switchModel = useSwitchModel(activeSessionId);
+  const switchMode = useSwitchMode(activeSessionId);
+  const [permissions, setPermissions] = useState<{ sessionId: string; id: number; after?: string } | null>(null);
+  const slash = useSlashCommands(
+    isMockMode || !activeSessionId
+      ? []
+      : [
+          {
+            name: 'permissions',
+            hint: 'slash.permissions',
+            run: () =>
+              setPermissions((prev) => ({
+                sessionId: activeSessionId,
+                id: (prev?.id ?? 0) + 1,
+                after: newestUserMessage(timeline),
+              })),
+          },
+        ],
+    prompt,
+    setPrompt,
+  );
+  const permissionsCard =
+    permissions && permissions.sessionId === activeSessionId
+      ? {
+          after: permissions.after,
+          node: (
+            <PermissionsCard
+              key={permissions.id}
+              place="server"
+              savedMode={activeSessionMeta?.permission_mode}
+              events={stream?.events ?? []}
+              disabled={!activeSessionMeta || switchMode.isPending}
+              onChangeMode={(mode) => switchMode.mutate(mode)}
+            />
+          ),
+        }
+      : null;
 
   const interruptMutation = useMutation({
     mutationFn: async () => {
@@ -457,6 +486,7 @@ export function ChatPanel({
 
   const handleSendPrompt = async () => {
     const content = prompt.trim();
+    if (slash.runTyped(content)) return;
     const pending = attach.items;
     if ((!content && pending.length === 0) || !activeSessionId || sending || switchModel.isPending) return;
     if (content.length > MAX_PROMPT_LENGTH) {
@@ -522,6 +552,7 @@ export function ChatPanel({
   };
 
   const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slash.onKeyDown(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSendPrompt();
@@ -697,13 +728,14 @@ export function ChatPanel({
                 </div>
               )}
 
-              {timeline.length === 0 ? (
+              {timeline.length === 0 && !permissionsCard ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   Session connected. Send a prompt below to start a turn.
                 </div>
               ) : (
                 <ChatTimeline
                   items={timeline}
+                  card={permissionsCard}
                   onOpenFile={onOpenFile}
                   projectId={projectId}
                   messageActions={actions}
@@ -750,12 +782,14 @@ export function ChatPanel({
             <div
               {...attach.dropProps}
               className={cn(
-                'rounded-3xl border bg-card p-2 shadow-[0_10px_30px_-22px_rgb(0_0_0/0.7)] transition-colors focus-within:border-ring',
+                'relative rounded-3xl border bg-card p-2 shadow-[0_10px_30px_-22px_rgb(0_0_0/0.7)] transition-colors focus-within:border-ring',
                 isRunning ? 'border-primary/50' : 'border-border',
               )}
             >
+              {slash.menu}
               <PendingAttachments items={attach.items} onRemove={attach.remove} />
               <Textarea
+                {...slash.inputProps}
                 ref={composerRef}
                 onPaste={attach.onPaste}
                 aria-label="Prompt message"

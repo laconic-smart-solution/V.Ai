@@ -11,6 +11,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { filesApi } from '@/api/endpoints';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { Button } from '@/components/ui/button';
+import { HtmlPreview } from './HtmlPreview';
 import { ImagePreview } from './ImagePreview';
 
 const MonacoCodeEditor = lazy(() =>
@@ -64,6 +65,7 @@ export function EditorTabsPane({
 }: EditorTabsPaneProps) {
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
   const [previewing, setPreviewing] = useState<Record<string, boolean>>({});
+  const [reloads, setReloads] = useState(0);
   const canPreview = activeTab?.kind === 'file' && /\.(html?|svg)$/i.test(activeTab.path);
   const showPreview = Boolean(activeTab && canPreview && previewing[activeTab.id]);
 
@@ -112,7 +114,10 @@ export function EditorTabsPane({
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => onReloadFromServer(activeTab.id)}
+                onClick={() => {
+                  setReloads((n) => n + 1);
+                  onReloadFromServer(activeTab.id);
+                }}
                 title="Reload from disk"
               >
                 <RefreshCw className="h-3 w-3" />
@@ -192,12 +197,13 @@ export function EditorTabsPane({
         ) : activeTab.kind === 'image' ? (
           <ImagePreview projectId={projectId} path={activeTab.path} />
         ) : showPreview ? (
-          // sandbox="" = no scripts, no same-origin access: project HTML is untrusted.
-          <iframe
-            title={`Preview of ${activeTab.title}`}
-            sandbox=""
-            srcDoc={activeTab.content}
-            className="h-full w-full border-0 bg-white"
+          <HtmlPreview
+            key={`${activeTab.id}:${activeTab.etag}:${reloads}`}
+            projectId={projectId}
+            path={activeTab.path}
+            title={activeTab.title}
+            content={activeTab.content}
+            dirty={activeTab.dirty}
           />
         ) : activeTab.kind === 'diff' ? (
           <Suspense fallback={<LoadingState label="Loading diff editor…" />}>

@@ -20,6 +20,14 @@ export const filesApi = {
       },
     });
   },
+  /** A temporary address under which the project's pages and the files they load can be framed. */
+  previewLink(projectId: string) {
+    return apiFetch<{ path: string }>('/files/preview-link', {
+      method: 'POST',
+      body: { project_id: projectId },
+      suppressGlobalError: true,
+    });
+  },
   metadata(projectId: string, path: string) {
     return apiFetch<FileNode>('/files/metadata', {
       query: { project_id: projectId, path },

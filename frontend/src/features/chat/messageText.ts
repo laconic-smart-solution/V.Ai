@@ -7,6 +7,12 @@ export function messageKey(event: SessionEventEnvelope): string {
   return typeof clientId === 'string' && clientId ? clientId : event.event_id;
 }
 
+/** Key of the last thing the user said. */
+export function newestUserMessage(items: TimelineItem[]): string | undefined {
+  const item = items.findLast((it) => it.kind === 'event' && it.event.type === 'user_message');
+  return item?.kind === 'event' ? messageKey(item.event) : undefined;
+}
+
 const BLOCKS = new Set([
   'P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'PRE', 'BLOCKQUOTE', 'TABLE', 'TR', 'HR',
 ]);

@@ -19,7 +19,7 @@ const REFUSE_CMD_PATTERNS: Array<{ re: RegExp; reason: string }> = [
     reason: 'Privilege elevation is not allowed; V Ai never elevates commands.',
   },
   {
-    re: /\b(format(\.com)?\s+[a-z]:|diskpart|bcdedit|shutdown|restart-computer|stop-computer|mkfs|dd\s+if=|vssadmin|cipher\s+\/w)\b/i,
+    re: /\b(format(\.com)?\s+[a-z]:|dd\s+if=|(diskpart|bcdedit|shutdown|restart-computer|stop-computer|mkfs|vssadmin|cipher\s+\/w)\b)/i,
     reason: 'System-level disk or power command is blocked by security policy.',
   },
   {
@@ -31,7 +31,7 @@ const REFUSE_CMD_PATTERNS: Array<{ re: RegExp; reason: string }> = [
     reason: 'Encoded or obfuscated shell commands are blocked by security policy.',
   },
   {
-    re: /\b(printenv|get-childitem\s+env:|gci\s+env:)\b|^\s*(env|set)\s*$|(\$env:|\$|%)(anthropic|litellm|lac_dev)/i,
+    re: /\b(printenv\b|(get-childitem|gci)\s+env:)|^\s*(env|set)\s*$|(\$env:|\$|%)(anthropic|litellm|lac_dev)/i,
     reason: 'Inspecting sensitive environment variables or tokens is blocked by policy.',
   },
   {

@@ -4,7 +4,7 @@ import { net, protocol } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getServerUrl } from './store';
-import { APP_HOST, APP_SCHEME, isApiPath, resolveWebFile, SETUP_PATH } from './urls';
+import { APP_HOST, APP_SCHEME, isApiPath, isPreviewPath, resolveWebFile, SETUP_PATH } from './urls';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -25,7 +25,8 @@ export function registerScheme(): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: APP_SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+      // corsEnabled: previewed pages have an origin of their own and still load their scripts from here.
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
     },
   ]);
 }
@@ -59,7 +60,13 @@ async function proxy(request: Request, url: URL): Promise<Response> {
     out.delete('content-length');
     out.delete('set-cookie');
     out.set('x-content-type-options', 'nosniff');
-    out.set('content-security-policy', "default-src 'none'; sandbox");
+    // Previewed project pages may run scripts, but only cut off from this app (no allow-same-origin).
+    out.set(
+      'content-security-policy',
+      isPreviewPath(url.pathname)
+        ? 'sandbox allow-scripts allow-forms allow-modals allow-pointer-lock'
+        : "default-src 'none'; sandbox",
+    );
     const empty = [101, 204, 205, 304].includes(upstream.status);
     return new Response(empty ? null : upstream.body, { status: upstream.status, headers: out });
   } catch (err) {

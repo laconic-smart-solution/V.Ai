@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, type ReactNode, useMemo } from 'react';
 import type { TimelineItem } from '@/stores/sessionEvents';
 import { ChatEventItem, type ChatEventItemProps } from './ChatEventItem';
 import { EditedFilesCard } from './EditedFilesCard';
@@ -10,6 +10,21 @@ import { TaskListCard } from './TaskListCard';
 
 const NO_ACTIONS: MessageActions = {};
 
+/** Something the app shows between the messages. It is not part of the chat and is not saved. */
+export interface TimelineCard {
+  /** Key of the newest message from the user when it was opened; it stays above the next one. */
+  after: string | undefined;
+  node: ReactNode;
+}
+
+/** Key of the message the card goes above, or undefined to show it at the end. */
+function messageAfter(items: TimelineItem[], after: string | undefined): string | undefined {
+  const asked = items.flatMap((it) => (it.kind === 'event' && it.event.type === 'user_message' ? [it.key] : []));
+  const at = items.findIndex((it) => it.kind === 'event' && messageKey(it.event) === after);
+  if (after === undefined) return asked[0];
+  return at < 0 ? undefined : asked[asked.indexOf(items[at]!.key) + 1];
+}
+
 export function ChatTimeline({
   items,
   onOpenFile,
@@ -19,11 +34,13 @@ export function ChatTimeline({
   onDecideApproval,
   messageActions = NO_ACTIONS,
   running = false,
+  card,
 }: {
   items: TimelineItem[];
   messageActions?: MessageActions;
   /** Claude is still working on the newest turn. */
   running?: boolean;
+  card?: TimelineCard | null;
 } & Omit<ChatEventItemProps, 'item'>) {
   const context = useMemo(() => {
     const last = items.findLast(
@@ -40,6 +57,8 @@ export function ChatTimeline({
     };
   }, [items, messageActions, running]);
 
+  const cardAbove = card ? messageAfter(items, card.after) : undefined;
+
   return (
     <MessageActionsContext value={context}>
       {placeTaskLists(groupChatTimeline(items)).map((item) =>
@@ -48,17 +67,20 @@ export function ChatTimeline({
         ) : item.kind === 'edits' ? (
           <EditedFilesCard key={item.key} tools={item.tools} onOpenFile={onOpenFile} />
         ) : (
-          <ChatEventItem
-            key={item.key}
-            item={item}
-            onOpenFile={onOpenFile}
-            projectId={projectId}
-            pendingApprovals={pendingApprovals}
-            submittingApproval={submittingApproval}
-            onDecideApproval={onDecideApproval}
-          />
+          <Fragment key={item.key}>
+            {cardAbove === item.key && card?.node}
+            <ChatEventItem
+              item={item}
+              onOpenFile={onOpenFile}
+              projectId={projectId}
+              pendingApprovals={pendingApprovals}
+              submittingApproval={submittingApproval}
+              onDecideApproval={onDecideApproval}
+            />
+          </Fragment>
         ),
       )}
+      {!cardAbove && card?.node}
     </MessageActionsContext>
   );
 }
