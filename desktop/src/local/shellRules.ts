@@ -140,6 +140,11 @@ function projectFile(word: string, folder: string, project: string, blocked: str
     return null;
   }
   let name = word;
+  if (process.platform !== 'win32') {
+    if (/^[A-Za-z]:/.test(word)) return null;
+    // PowerShell takes both slashes everywhere, but here Node only knows "/".
+    if (shell === 'powershell') name = name.replace(/\\/g, '/');
+  }
   // Git Bash writes D:\folder as /d/folder.
   if (process.platform === 'win32' && shell === 'bash') name = name.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:/');
   if (/^[\\/]{2}/.test(name)) return null;

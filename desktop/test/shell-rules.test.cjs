@@ -49,6 +49,7 @@ test('anything that could change, run or reach more still asks', () => {
   for (const command of [
     'Get-Content Env:PATH', 'Get-ChildItem HKLM:\\Software', 'Get-Content a,C:\\x', 'Get-Content -Path:C:\\x', 'Get-Content "~\\x"',
     'ls (rm x)', 'ls `; rm x', 'Get-Content Registry::HKLM', 'echo \u201c$(rm x)\u201d', 'git --% status', 'Get-Content C:\\x',
+    'Get-Content link\\a', 'Get-Content src\\..\\..\\a', 'Get-Content src\\.env',
   ]) assert.notEqual(run(command, { tool: 'PowerShell' }).action, 'allow', command);
   assert.equal(run('git status', { mode: 'plan' }).action, 'deny');
 });
