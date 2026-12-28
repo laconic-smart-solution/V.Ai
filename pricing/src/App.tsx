@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { checkoutStatus, clearToken, currentUser, exchangeRate, pricingContent, savedToken, startCheckout, type Account } from './api'
 import { currencySymbol, normalizeCurrency } from './currency'
 import { usd, type PricingContent } from './plans'
-import { money, quotationSummary, thbRateText, type QuoteMode } from './quote'
-import { downloadQuotation } from './quotationPdf'
+import { money, thbRateText } from './quote'
 import { notifyCheckoutOpener, openPayniCheckoutWindow, watchPayniPopup } from './payni'
+import { ReviewDialog, type PayNote } from './ReviewDialog'
 import { SignIn } from './SignIn'
 
 export default function App() {
@@ -43,39 +43,21 @@ function PricingPage({ content }: { content: PricingContent }) {
   const { page, plans, enterprise, credit } = content
   const currency = normalizeCurrency(page.currency)
   const symbol = currencySymbol(currency)
-  const selectedPlan = plans.plans.find((plan) => plan.id === plans.selected_plan_id)
   const creditMin = Number(credit.min_amount)
   const creditMax = Number(credit.max_amount)
-  const [mode, setMode] = useState<QuoteMode>('plan')
-  const planName = selectedPlan?.name ?? ''
-  const planPrice = Number(selectedPlan?.price ?? 0)
   const [enterprisePrice, setEnterprisePrice] = useState('')
   const [enterpriseLine, setEnterpriseLine] = useState('')
-  const agreedPrice = 0
-  const agreedLine = ''
   const [creditPrice, setCreditPrice] = useState(0)
-  const [creditLabel, setCreditLabel] = useState('')
   const [typedCredit, setTypedCredit] = useState('')
   const [toast, setToast] = useState('')
   const [account, setAccount] = useState<Account | null>(null)
   const [signInOpen, setSignInOpen] = useState(false)
   const [paying, setPaying] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [payNote, setPayNote] = useState<PayNote | null>(null)
   // THB for 1 unit of the page currency. Null hides every THB line.
   const [thbRate, setThbRate] = useState<number | null>(null)
   const typedThb = thbRate ? Number(typedCredit) * thbRate : 0
-
-  const summary = quotationSummary({
-    mode,
-    plan: planName,
-    planPrice,
-    planDays: plans.duration_days,
-    enterprisePrice: agreedPrice,
-    enterpriseLine: agreedLine,
-    creditLabel,
-    creditPrice,
-    currency,
-  })
 
   useEffect(() => {
     if (!toast) return
@@ -136,6 +118,21 @@ function PricingPage({ content }: { content: PricingContent }) {
     setToast(message)
   }
 
+  /** Payment news goes in the popup while it is open, because the popup covers the rest of the page. */
+  function tell(text: string, error = false) {
+    if (document.querySelector('dialog[open]')) setPayNote({ text, error })
+    else showToast(text)
+  }
+
+  function showStatus(status: string) {
+    if (!paid(status)) {
+      tell('Payment is still pending in Payni.')
+      return
+    }
+    setReviewOpen(false)
+    showToast('Payment received.')
+  }
+
   function submitEnterprise(event: FormEvent) {
     event.preventDefault()
     showToast('Coming soon')
@@ -148,29 +145,23 @@ function PricingPage({ content }: { content: PricingContent }) {
       document.getElementById('typedCredit')?.focus()
       return false
     }
-    const price = Math.round(amount * 100) / 100
-    setMode('credit')
-    setCreditPrice(price)
-    setCreditLabel(`Top up credit, ${money(price, currency)}`)
-    showToast(`${money(price, currency)} of credit selected.`)
+    setCreditPrice(Math.round(amount * 100) / 100)
+    setPayNote(null)
     return true
   }
 
   async function pay() {
-    if (mode !== 'credit' || summary.total <= 0) {
-      showToast('Enter a credit amount first.')
-      return
-    }
     if (!account) {
       setSignInOpen(true)
       return
     }
     const popup = openPayniCheckoutWindow('about:blank')
     if (!popup) {
-      showToast('The browser blocked the Payni window. Allow pop-ups for this site and try again.')
+      tell('The browser blocked the Payni window. Allow pop-ups for this site and try again.', true)
       return
     }
     setPaying(true)
+    setPayNote(null)
     try {
       const returnUrl = window.location.href.split('?')[0]
       const result = await startCheckout({
@@ -179,7 +170,7 @@ function PricingPage({ content }: { content: PricingContent }) {
         return_url: returnUrl,
       })
       popup.location.href = result.redirect_url
-      showToast(
+      tell(
         result.pay_amount && result.pay_currency && result.pay_currency !== result.currency
           ? `Pay ${money(Number(result.pay_amount), result.pay_currency)} in the Payni window.`
           : 'Complete payment in the Payni window.',
@@ -188,30 +179,14 @@ function PricingPage({ content }: { content: PricingContent }) {
       stopWatch = watchPayniPopup(popup, () => {
         stopWatch()
         checkoutStatus(result.reference)
-          .then((row) => showToast(paid(row.status) ? 'Payment received.' : 'Payment is still pending in Payni.'))
+          .then((row) => showStatus(row.status))
           .catch(() => undefined)
       })
     } catch (err) {
       popup.close()
-      showToast(err instanceof Error ? err.message : 'Payni checkout could not be started.')
+      tell(err instanceof Error ? err.message : 'Payni checkout could not be started.', true)
     } finally {
       setPaying(false)
-    }
-  }
-
-  async function generate() {
-    const details = {
-      type: mode,
-      plan: mode === 'plan' ? planName : null,
-      enterprise: mode === 'enterprise' ? { price: agreedPrice, description: agreedLine } : null,
-      credits: mode === 'credit' ? { amount: creditPrice, price: creditPrice } : null,
-    }
-    console.log('Mock quotation:', details)
-    try {
-      await downloadQuotation(summary, mode === 'enterprise' ? agreedLine : '', credit.disclaimer)
-      showToast('Quotation preview generated.')
-    } catch {
-      showToast('The quotation could not be prepared. Try again.')
     }
   }
 
@@ -257,7 +232,7 @@ function PricingPage({ content }: { content: PricingContent }) {
           <div className="plan-grid">
             {plans.plans.map((plan) => {
               const featured = plan.featured
-              const selected = mode === 'plan' && plan.id === plans.selected_plan_id
+              const selected = plan.id === plans.selected_plan_id
               return (
                 <article
                   key={plan.id}
@@ -411,48 +386,19 @@ function PricingPage({ content }: { content: PricingContent }) {
           <span>{page.footer_right}</span>
         </footer>
       </main>
-      <div className={toast ? 'toast show' : 'toast'}>{toast || 'Quotation preview generated.'}</div>
-      {reviewOpen && (
-        <div className="modal-back" role="presentation" onClick={() => setReviewOpen(false)}>
-          <div
-            className="review-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="review-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button type="button" className="review-close" aria-label="Close" onClick={() => setReviewOpen(false)}>
-              ×
-            </button>
-            <div className="summary">
-              <div>
-                <div className="small-label">{credit.summary_label}</div>
-                <h3 id="review-title">{summary.title}</h3>
-                <div className="summary-lines">
-                  <span>
-                    Plan: <strong>{summary.planText}</strong>
-                  </span>
-                  <span>
-                    Duration: <strong>{summary.duration}</strong>
-                  </span>
-                  <span>{summary.extra}</span>
-                </div>
-              </div>
-              <div className="summary-total">
-                <span>Total quotation</span>
-                <strong>{summary.totalText}</strong>
-                {thbRate && summary.total > 0 && <span>About {money(summary.total * thbRate, 'THB')} in Payni</span>}
-                <button type="button" onClick={() => void pay()} disabled={paying}>
-                  {paying ? 'Opening Payni…' : credit.pay_label}
-                </button>
-                <button className="quiet" type="button" onClick={() => void generate()}>
-                  {credit.quotation_label}
-                </button>
-                <div className="disclaimer">{credit.disclaimer}</div>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className={toast ? 'toast show' : 'toast'}>{toast}</div>
+      {/* Sign-in takes its place, and the popup comes back afterwards. */}
+      {reviewOpen && !signInOpen && (
+        <ReviewDialog
+          credit={credit}
+          amount={creditPrice}
+          currency={currency}
+          thbRate={thbRate}
+          paying={paying}
+          note={payNote}
+          onPay={() => void pay()}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
       <SignIn
         open={signInOpen}
