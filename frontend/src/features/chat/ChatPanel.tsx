@@ -741,6 +741,7 @@ export function ChatPanel({
                   onOpenFile={onOpenFile}
                   projectId={projectId}
                   messageActions={actions}
+                  running={isRunning || isWaitingApproval}
                   pendingApprovals={stream?.pendingApprovals}
                   submittingApproval={submittingApproval}
                   onDecideApproval={(id, decision, msg) => void handleApprovalDecide(id, decision, msg)}

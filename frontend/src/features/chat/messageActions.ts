@@ -9,6 +9,9 @@ export interface MessageActions {
   pinned?: ReadonlySet<string>;
   fork?: (event: SessionEventEnvelope) => void;
   forking?: boolean;
+  /** Last message of each finished reply: these get the row of buttons. */
+  replies?: ReadonlySet<string>;
+  newestReply?: string;
   /** The one message that Tab stops at. */
   tabStop?: string;
 }

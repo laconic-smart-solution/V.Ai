@@ -940,6 +940,7 @@ export function LocalSessionPage() {
                 <ChatTimeline
                   items={timeline}
                   messageActions={actions}
+                  running={isRunning || effectiveStatus === 'WAITING_FOR_APPROVAL' || Boolean(activeApproval)}
                   onOpenFile={localAgent ? (p) => void openLocalFile(p) : undefined}
                   pendingApprovals={stream?.pendingApprovals}
                   submittingApproval={submittingApproval}

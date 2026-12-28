@@ -13,6 +13,7 @@ import type { SessionEventEnvelope } from '@/realtime/types';
 import { useUiStore } from '@/stores/ui';
 import { useMessageActionsContext } from './messageActions';
 import { messageKey, messageLabel, readableText } from './messageText';
+import { ReplyActions } from './ReplyActions';
 
 const NATIVE_MENU = 'a, img, input, textarea, select, [contenteditable]';
 
@@ -100,7 +101,7 @@ export function MessageMenu({
           onPointerDownCapture={onPointerDownCapture}
           onKeyDown={onKeyDown}
           className={cn(
-            'rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring data-[flash]:bg-accent data-[state=open]:bg-accent/40',
+            'group/message rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring data-[flash]:bg-accent data-[state=open]:bg-accent/40',
             className,
           )}
         >
@@ -116,6 +117,16 @@ export function MessageMenu({
             </div>
           )}
           <div ref={body}>{children}</div>
+          {hasText && !fromUser && actions.replies?.has(key) && (
+            <ReplyActions
+              event={event}
+              content={content}
+              body={body}
+              pinned={pinned}
+              canPin={canPin}
+              canFork={canFork}
+            />
+          )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent
