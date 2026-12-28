@@ -22,7 +22,7 @@ import { TerminalPanel } from '@/features/terminal/TerminalPanel';
 import { cn } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui';
 import { DockTabStrip } from './DockTabStrip';
-import { isToolId, type ToolId, useToolKeys } from './tools';
+import { isToolId, TOOL_IDS, type ToolId, useSessionPanel } from './tools';
 
 export function ProjectIdePage() {
   const { projectId = '' } = useParams();
@@ -113,7 +113,28 @@ export function ProjectIdePage() {
     setDockOpen(true);
   };
 
-  useToolKeys(showTool);
+  const selectPanel = (id: string) => {
+    markLoaded(id);
+    setActiveTabId(id);
+  };
+
+  const closePanel = (id: string) => {
+    if (tabs.some((t) => t.id === id)) {
+      handleCloseTab(id);
+      return;
+    }
+    const remaining = tools.filter((t) => t !== id);
+    setTools(remaining);
+    setLoaded((prev) => prev.filter((t) => t !== id));
+    if (activeTabId === id) selectPanel(remaining[0] ?? tabs[0]?.id ?? '');
+  };
+
+  const hasActive = tabs.some((t) => t.id === activeTabId) || tools.some((t) => t === activeTabId);
+  useSessionPanel({
+    tools: TOOL_IDS,
+    open: showTool,
+    closeActive: dock.open && activeTabId && hasActive ? () => closePanel(activeTabId) : undefined,
+  });
 
   // Shares the Changes panel's data; counted again each time the + menu opens.
   const gitStatus = useQuery({
@@ -408,22 +429,6 @@ export function ProjectIdePage() {
 
   const project = projectQuery.data;
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
-
-  const selectPanel = (id: string) => {
-    markLoaded(id);
-    setActiveTabId(id);
-  };
-
-  const closePanel = (id: string) => {
-    if (tabs.some((t) => t.id === id)) {
-      handleCloseTab(id);
-      return;
-    }
-    const remaining = tools.filter((t) => t !== id);
-    setTools(remaining);
-    setLoaded((prev) => prev.filter((t) => t !== id));
-    if (activeTabId === id) selectPanel(remaining[0] ?? tabs[0]?.id ?? '');
-  };
 
   // Drag the divider (or use the arrow keys on it) to resize the right panel.
   const startResize = (e: ReactPointerEvent) => {

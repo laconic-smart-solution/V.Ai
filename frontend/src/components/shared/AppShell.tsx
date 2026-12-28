@@ -89,6 +89,7 @@ export function AppShell() {
   const setServiceBanner = useUiStore((s) => s.setServiceBanner);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<'general' | 'desktop'>('general');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pluginsGateOpen, setPluginsGateOpen] = useState(false);
 
@@ -163,7 +164,10 @@ export function AppShell() {
         adminNav={visibleAdmin}
         onOpenSearch={() => setPaletteOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={(page = 'general') => {
+          setSettingsPage(page);
+          setSettingsOpen(true);
+        }}
         onToggleTheme={toggleTheme}
         onSignOut={authMode === 'trusted_header' ? undefined : () => void handleLogout()}
         onPluginsBlocked={() => setPluginsGateOpen(true)}
@@ -215,7 +219,7 @@ export function AppShell() {
       />
       <PluginsDesktopDialog open={pluginsGateOpen} onOpenChange={setPluginsGateOpen} />
       <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog key={settingsPage} startPage={settingsPage} open={settingsOpen} onOpenChange={setSettingsOpen} />
       <TopUpDialog />
       <ToastViewport />
     </div>

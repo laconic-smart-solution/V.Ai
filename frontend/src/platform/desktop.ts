@@ -182,6 +182,28 @@ export interface DesktopLocalAgent {
   onState: (callback: (state: LocalHostStatePayload) => void) => () => void;
 }
 
+export interface DesktopMenuState {
+  canReopenWindow: boolean;
+  windows: Array<{ id: number; main: boolean; current: boolean; route: string }>;
+}
+
+export type DesktopMenuAction =
+  | 'undo'
+  | 'redo'
+  | 'cut'
+  | 'copy'
+  | 'paste'
+  | 'delete'
+  | 'selectAll'
+  | 'reload'
+  | 'devTools'
+  | 'fullScreen'
+  | 'closeWindow'
+  | 'quit'
+  | 'changeServer'
+  | 'reopenWindow'
+  | 'focusWindow';
+
 export interface DesktopBridge {
   /** Missing in desktop app 0.1. */
   pc?: DesktopPc;
@@ -237,6 +259,14 @@ export interface DesktopBridge {
   focusWindow: () => void;
   /** Missing in desktop builds before session windows. */
   openWindow?: (route: string) => Promise<{ ok: boolean }>;
+  /** Missing in desktop builds before the app menu. */
+  menu?: {
+    state: () => Promise<DesktopMenuState>;
+    run: (action: DesktopMenuAction, value?: number) => void;
+    pickFile: (
+      folder: string,
+    ) => Promise<{ ok: true; path: string } | { ok: false; canceled?: boolean; outside?: boolean }>;
+  };
   /** Missing in desktop builds before settings. */
   settings?: {
     get: () => Promise<{ runOnStartup: boolean; keepInTray: boolean }>;

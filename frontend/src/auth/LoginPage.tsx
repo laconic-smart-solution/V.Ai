@@ -26,6 +26,7 @@ import { prefersReducedMotion } from '@/lib/motion';
 import { useUiStore } from '@/stores/ui';
 import { LanguageMenu } from '@/components/shared/LanguageMenu';
 import { useI18n, type MessageKey } from '@/i18n';
+import { getDesktop } from '@/platform/desktop';
 import { useAuth } from './AuthProvider';
 import { SsoOtpRequired } from './sso';
 
@@ -202,6 +203,7 @@ function VerificationCodeInput({
 
 export function LoginPage() {
   const { t } = useI18n();
+  const desktopMenu = getDesktop()?.menu;
   const { authMode, isAuthenticated, login, register, confirmOtp } = useAuth();
   const addToast = useUiStore((s) => s.addToast);
   const navigate = useNavigate();
@@ -730,6 +732,16 @@ export function LoginPage() {
                     )}
                   </Button>
                 </form>
+              )}
+
+              {desktopMenu && (
+                <button
+                  type="button"
+                  onClick={() => desktopMenu.run('changeServer')}
+                  className="mt-4 w-full cursor-pointer text-center text-xs text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  {t('menu.changeServer')}
+                </button>
               )}
 
               {mode === 'login' && import.meta.env.DEV && (

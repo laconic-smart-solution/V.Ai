@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Monitor, Search, Settings, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { releasesApi } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryKeys';
 import {
@@ -70,15 +70,26 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (nex
   );
 }
 
-export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function SettingsDialog({
+  open,
+  onOpenChange,
+  startPage = 'general',
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  startPage?: Page;
+}) {
   const { t, locale, setLocale } = useI18n();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
   const settings = useSettingsStore();
   const desktop = getDesktop();
-  const [page, setPage] = useState<Page>('general');
+  const [page, setPage] = useState<Page>(startPage);
   const [query, setQuery] = useState('');
   const [desktopPrefs, setDesktopPrefs] = useState({ runOnStartup: false, keepInTray: true });
+  useEffect(() => {
+    if (open) void getDesktop()?.settings?.get().then(setDesktopPrefs);
+  }, [open]);
   const release = useQuery({
     queryKey: queryKeys.release,
     queryFn: () => releasesApi.current(),
@@ -106,10 +117,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (next) void desktop?.settings?.get().then(setDesktopPrefs);
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
     >
       <DialogContent className="flex h-[min(720px,90vh)] max-w-3xl gap-0 overflow-hidden p-0" hideClose={false}>
         <DialogTitle className="sr-only">{t('settings.title')}</DialogTitle>

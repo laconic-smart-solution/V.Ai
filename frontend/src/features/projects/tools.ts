@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { type SessionPanel, usePanelStore } from '@/stores/panel';
 
 /** The fixed panels the right-hand side of a session can open, in the order of the + menu. */
 export const TOOL_IDS = ['changes', 'preview', 'files', 'terminal'] as const;
@@ -24,6 +25,20 @@ export function toolForKey(event: KeyboardEvent): ToolId | null {
   if (!(isMac ? event.metaKey : event.ctrlKey) || !event.shiftKey) return null;
   const key = event.key.toLowerCase();
   return key === 'd' ? 'changes' : key === 'f' ? 'files' : null;
+}
+
+/** Lets the keyboard and the app menu open and close this chat's panels. */
+export function useSessionPanel(panel: SessionPanel) {
+  useToolKeys(panel.open, panel.tools);
+  const latest = useRef(panel);
+  useEffect(() => {
+    latest.current = panel;
+  });
+  useEffect(() => {
+    const read = () => latest.current;
+    usePanelStore.setState({ panel: read });
+    return () => usePanelStore.setState((s) => (s.panel === read ? { panel: null } : s));
+  }, []);
 }
 
 /** Opens a panel from the keyboard, also while typing in the message box or the terminal. */

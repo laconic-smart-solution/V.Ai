@@ -25,6 +25,12 @@ contextBridge.exposeInMainWorld('laconicDesktop', {
   },
   focusWindow: () => ipcRenderer.send('desktop:focus'),
   openWindow: (route: string) => ipcRenderer.invoke('desktop:open-window', route),
+  /** The parts of the app menu that only the desktop app can do. */
+  menu: {
+    state: () => ipcRenderer.invoke('desktop:menu-state'),
+    run: (action: string, value?: number) => ipcRenderer.send('desktop:menu-run', action, value),
+    pickFile: (folder: string) => ipcRenderer.invoke('desktop:menu-pick-file', folder),
+  },
   settings: {
     get: () => ipcRenderer.invoke('desktop:settings-get'),
     set: (patch: { runOnStartup?: boolean; keepInTray?: boolean }) => ipcRenderer.invoke('desktop:settings-set', patch),

@@ -10,6 +10,9 @@ export interface SessionPrefs {
 
 const EMPTY: SessionPrefs = { pinned: [], unread: [], archived: [], sections: [], sectionOf: {} };
 
+/** Fired in this window after a save, so every list shows the same thing. */
+export const SESSION_PREFS_CHANGED = 'laconic:session-prefs';
+
 function key(userId: string): string {
   return `laconic_session_prefs_${userId}`;
 }
@@ -45,6 +48,7 @@ export function loadSessionPrefs(userId: string): SessionPrefs {
 export function saveSessionPrefs(userId: string, prefs: SessionPrefs): void {
   if (typeof window === 'undefined' || !userId) return;
   window.localStorage.setItem(key(userId), JSON.stringify(prefs));
+  window.dispatchEvent(new Event(SESSION_PREFS_CHANGED));
 }
 
 export function toggleId(list: string[], id: string, on: boolean): string[] {

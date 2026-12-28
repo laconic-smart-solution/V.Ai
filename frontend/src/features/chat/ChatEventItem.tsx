@@ -178,7 +178,6 @@ export function ChatEventItem({
             <Info className="h-3.5 w-3.5 shrink-0" />
             <span>Initialized</span>
             {d.model && <span className="font-mono text-foreground">{d.model}</span>}
-            {d.permission_mode && <Badge variant="outline">{d.permission_mode}</Badge>}
             {Array.isArray(d.tools) && <span>· {d.tools.length} tools</span>}
           </div>
         );

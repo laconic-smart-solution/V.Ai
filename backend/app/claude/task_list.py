@@ -16,9 +16,9 @@ SERVER_NAME = "vai_tasks"
 TOOL_NAME = f"mcp__{SERVER_NAME}__update_plan"
 
 DESCRIPTION = (
-    "Show the person a live task list in the chat while you work. Use it for any request that takes two or more "
-    "steps, such as changing files, running several commands, or research. Skip it for a simple question or a "
-    "single action. Call it first, in the same message as your first other tool call. Call it again whenever a "
+    "Show the person a live task list in the chat while you work. Use it for every request that changes files, runs "
+    "commands, or needs more than one tool call, without being asked. Skip it only for conversation, or a question "
+    "that at most one lookup answers. Call it first, in the same message as your first other tool call. Call it again whenever a "
     "step finishes, in the same message as the next tool call, so it costs no extra turn. Send the whole list "
     "every time. Keep exactly one step in_progress while you work, and mark every finished step completed before "
     "your final answer. Write in the person's language. Do not repeat the list in your reply."

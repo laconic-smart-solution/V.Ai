@@ -79,28 +79,6 @@ function toEnvelope(row: {
   };
 }
 
-const PERMISSION_MODES: Array<{
-  value: 'default' | 'acceptEdits' | 'plan';
-  label: string;
-  help: string;
-}> = [
-  {
-    value: 'default',
-    label: 'Default (ask before terminal commands)',
-    help: 'Prompts for approval before running shell commands. Other tools are auto-approved.',
-  },
-  {
-    value: 'acceptEdits',
-    label: 'Accept Edits (auto-approve project edits)',
-    help: 'Auto-approves file edits inside the project; commands still require approval.',
-  },
-  {
-    value: 'plan',
-    label: 'Plan (read-only planning)',
-    help: 'Read-only mode: edits are denied while exploring and planning.',
-  },
-];
-
 export interface ChatPanelProps {
   projectId: string;
   selectedSessionId: string | null;
@@ -151,7 +129,6 @@ export function ChatPanel({
   };
   const [newTitle, setNewTitle] = useState('');
   const [newModel, setNewModel] = useState(DEFAULT_MODEL);
-  const [newPermMode, setNewPermMode] = useState<'default' | 'acceptEdits' | 'plan'>('default');
 
   const [prompt, setPrompt] = useState('');
   const attach = useAttachments(true);
@@ -381,10 +358,18 @@ export function ChatPanel({
     }
   }, [hasApproval]);
 
+  // Every chat asks before running commands. Older ones may still be saved as read-only ("plan"),
+  // which nothing on screen can change any more.
+  const oldMode = !isMockMode && activeSessionMeta && activeSessionMeta.permission_mode !== 'default';
+  useEffect(() => {
+    if (!oldMode || !activeSessionId) return;
+    sessionsApi
+      .update(activeSessionId, { permission_mode: 'default' })
+      .then((saved) => queryClient.setQueryData(queryKeys.session(activeSessionId), saved))
+      .catch(() => {});
+  }, [oldMode, activeSessionId, queryClient]);
+
   const effectiveStatus = stream?.status ?? activeSessionMeta?.status ?? 'CREATED';
-  const effectivePermMode = (activeSessionMeta?.permission_mode ??
-    stream?.initInfo?.permission_mode ??
-    'default') as 'default' | 'acceptEdits' | 'plan';
 
   const initModel = stream?.initInfo?.model;
   const metaModel = activeSessionMeta?.model;
@@ -422,7 +407,7 @@ export function ChatPanel({
         project_id: projectId,
         title: newTitle.trim() || null,
         model: newModel,
-        permission_mode: newPermMode,
+        permission_mode: 'default',
       }),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
@@ -437,25 +422,6 @@ export function ChatPanel({
         title: 'Could not create session',
         description: isApiError(err) ? err.message : 'Unexpected error',
         requestId: isApiError(err) ? err.requestId : null,
-        variant: 'error',
-      });
-    },
-  });
-
-  const updatePermMutation = useMutation({
-    mutationFn: (mode: 'default' | 'acceptEdits' | 'plan') =>
-      sessionsApi.update(activeSessionId!, { permission_mode: mode }),
-    onSuccess: () => {
-      if (activeSessionId) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.session(activeSessionId) });
-        void queryClient.invalidateQueries({ queryKey: ['sessions'] });
-      }
-      addToast({ title: 'Permission mode updated', variant: 'success' });
-    },
-    onError: (err) => {
-      addToast({
-        title: 'Failed to change permission mode',
-        description: isApiError(err) ? err.message : 'Unexpected error',
         variant: 'error',
       });
     },
@@ -812,26 +778,6 @@ export function ChatPanel({
                     disabled={effectiveStatus === 'STOPPED' || sending}
                   />
                   <FolderAccess />
-                  {!isMockMode && (
-                    <SelectNative
-                      aria-label="Permission mode"
-                      value={effectivePermMode}
-                      onChange={(e) =>
-                        updatePermMutation.mutate(
-                          e.target.value as 'default' | 'acceptEdits' | 'plan',
-                        )
-                      }
-                      disabled={updatePermMutation.isPending}
-                      className="h-7 w-32 text-[11px]"
-                      title={PERMISSION_MODES.find((m) => m.value === effectivePermMode)?.help}
-                    >
-                      {PERMISSION_MODES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.value}
-                        </option>
-                      ))}
-                    </SelectNative>
-                  )}
                   {metaModel && !isMockMode ? (
                     <ModelSwitcher
                       key={activeSessionId}
@@ -946,28 +892,6 @@ export function ChatPanel({
                   </option>
                 ))}
               </SelectNative>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="session-perm-mode" className="text-sm font-medium">
-                Permission mode
-              </label>
-              <SelectNative
-                id="session-perm-mode"
-                value={newPermMode}
-                onChange={(e) =>
-                  setNewPermMode(e.target.value as 'default' | 'acceptEdits' | 'plan')
-                }
-              >
-                {PERMISSION_MODES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </SelectNative>
-              <p className="text-xs text-muted-foreground">
-                {PERMISSION_MODES.find((m) => m.value === newPermMode)?.help}
-              </p>
             </div>
 
             <DialogFooter>

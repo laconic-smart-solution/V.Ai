@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowDown,
@@ -29,7 +29,6 @@ import {
   useState,
 } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { isApiError } from '@/api/client';
 import { sessionsApi } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryKeys';
 import type { SessionStatus } from '@/api/types';
@@ -39,7 +38,6 @@ import { LoadingState } from '@/components/shared/LoadingState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
 import {
   AttachButton,
@@ -58,7 +56,8 @@ import { imageMimeType } from '@/features/editor/fileTypes';
 import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
 import { LinkPreviewPane } from '@/features/preview/LinkPreviewPane';
 import { DockTabStrip } from '@/features/projects/DockTabStrip';
-import { TOOL_IDS, type ToolId, useToolKeys } from '@/features/projects/tools';
+import { TOOL_IDS, type ToolId, useSessionPanel } from '@/features/projects/tools';
+import { useI18n } from '@/i18n';
 import { LocalTerminal } from '@/features/terminal/LocalTerminal';
 import { cn, formatBytes, formatEstimatedUsd } from '@/lib/utils';
 import {
@@ -66,7 +65,6 @@ import {
   type ConnectorMatch,
   type DesktopLocalAgent,
   type LocalGitInfo,
-  type LocalPermissionMode,
   type LocalTreeNode,
 } from '@/platform/desktop';
 import { checkCredit } from '@/features/usage/credit';
@@ -86,18 +84,6 @@ const MonacoDiffView = lazy(() =>
 );
 
 const MAX_PROMPT_LENGTH = 100_000;
-
-const PERMISSION_MODES: Array<{ value: LocalPermissionMode; label: string }> = [
-  { value: 'default', label: 'Default' },
-  { value: 'acceptEdits', label: 'Accept Edits' },
-  { value: 'plan', label: 'Plan (read-only)' },
-  { value: 'auto', label: 'Auto (approve everything)' },
-];
-
-function sanitizeMode(raw: string | undefined): LocalPermissionMode {
-  if (raw === 'acceptEdits' || raw === 'plan' || raw === 'auto') return raw;
-  return 'default';
-}
 
 function TreeRow({
   node,
@@ -188,6 +174,7 @@ export function LocalSessionPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
+  const { t } = useI18n();
 
   const localAgent = getDesktop()?.localAgent;
 
@@ -375,7 +362,7 @@ export function LocalSessionPage() {
       sessionId: session.id,
       projectFolder: session.local_folder,
       model: session.model,
-      permissionMode: sanitizeMode(session.permission_mode),
+      permissionMode: 'default',
       allowAcceptEdits: true,
       deviceId: session.device_id ?? undefined,
     });
@@ -415,7 +402,7 @@ export function LocalSessionPage() {
             sessionId: session.id,
             projectFolder: folder,
             model: session.model,
-            permissionMode: sanitizeMode(session.permission_mode),
+            permissionMode: 'default',
             allowAcceptEdits: true,
             deviceId: session.device_id ?? undefined,
           }),
@@ -498,26 +485,6 @@ export function LocalSessionPage() {
     [stream?.pendingApprovals],
   );
   const activeApproval = pendingApprovals[0] ?? null;
-
-  const updateModeMutation = useMutation({
-    mutationFn: async (mode: LocalPermissionMode) => {
-      if (!sessionId) return;
-      if (localAgent) {
-        await localAgent.setPermissionMode(sessionId, mode);
-      }
-      return sessionsApi.update(sessionId, { permission_mode: mode });
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionId ?? '') });
-    },
-    onError: (err) => {
-      addToast({
-        title: 'Could not change permission mode',
-        description: isApiError(err) ? err.message : 'Unexpected error',
-        variant: 'error',
-      });
-    },
-  });
 
   const switchModel = useSwitchModel(sessionId, async (model) => {
     // Not running yet is fine: starting it uses the saved model.
@@ -730,7 +697,31 @@ export function LocalSessionPage() {
     setActiveTabId(tool);
     setDockOpen(true);
   };
-  useToolKeys(addTool, localAgent ? availableTools : []);
+  const closePanel = (id: string) => {
+    if (id === VIEWER_TAB) {
+      setInspector({ kind: 'empty' });
+      setSelectedPath(null);
+    } else {
+      setTools((prev) => prev.filter((t) => t !== id));
+      if (id === 'terminal' && sessionId) terminal?.close(sessionId);
+    }
+    if (activeTabId === id) setActiveTabId(tools.find((t) => t !== id) ?? '');
+  };
+
+  const pickFile = getDesktop()?.menu?.pickFile;
+  const openPickedFile = async () => {
+    const picked = await pickFile!(projectFolder);
+    if (picked.ok) await openLocalFile(picked.path);
+    else if (picked.outside) addToast({ title: t('menu.fileOutside'), variant: 'warning' });
+  };
+  const hasActive =
+    activeTabId === VIEWER_TAB ? inspector.kind !== 'empty' : tools.some((tool) => tool === activeTabId);
+  useSessionPanel({
+    tools: localAgent ? availableTools : [],
+    open: addTool,
+    closeActive: dock.open && hasActive ? () => closePanel(activeTabId) : undefined,
+    openFile: localAgent && pickFile && projectFolder ? () => void openPickedFile() : undefined,
+  });
 
   const stopFollowing = useCallback(() => setStickToBottom(false), []);
   // Claude's memory of a local chat is on this computer, so only the desktop app can fork it.
@@ -795,17 +786,6 @@ export function LocalSessionPage() {
             dirty: false,
           },
         ];
-
-  const closePanel = (id: string) => {
-    if (id === VIEWER_TAB) {
-      setInspector({ kind: 'empty' });
-      setSelectedPath(null);
-    } else {
-      setTools((prev) => prev.filter((t) => t !== id));
-      if (id === 'terminal') terminal?.close(sessionId);
-    }
-    if (activeTabId === id) setActiveTabId(tools.find((t) => t !== id) ?? '');
-  };
 
   const openLink = (url: string) => {
     setPreviewUrl(url);
@@ -1057,19 +1037,6 @@ export function LocalSessionPage() {
                       disabled={hostState !== 'connected' || isStopped}
                     />
                   )}
-                  <SelectNative
-                    aria-label="Permission mode"
-                    value={sanitizeMode(session.permission_mode)}
-                    onChange={(e) => updateModeMutation.mutate(e.target.value as LocalPermissionMode)}
-                    disabled={!localAgent || isStopped || updateModeMutation.isPending}
-                    className="h-7 w-32 text-[11px]"
-                  >
-                    {PERMISSION_MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.value}
-                      </option>
-                    ))}
-                  </SelectNative>
                   {localAgent?.setModel ? (
                     <ModelSwitcher
                       key={session.id}

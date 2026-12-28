@@ -13,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { SelectNative } from '@/components/ui/select-native';
 import { AttachButton, PendingAttachments } from '@/features/chat/attachments';
 import { PILL } from '@/features/chat/ModelPicker';
 import { DEFAULT_MODEL } from '@/features/chat/models';
@@ -21,12 +20,11 @@ import { useAttachments } from '@/features/chat/useAttachments';
 import { LocationPicker, NewSessionComposer } from '@/features/home/NewSessionComposer';
 import { checkCredit } from '@/features/usage/credit';
 import { useI18n } from '@/i18n';
-import { getDesktop, type LocalPermissionMode, type LocalRuntimeCheck } from '@/platform/desktop';
+import { getDesktop, type LocalRuntimeCheck } from '@/platform/desktop';
 import { useUiStore } from '@/stores/ui';
 import { holdFirstPrompt } from './firstPrompt';
 
 const RECENT_FOLDERS = 8;
-const MODES: LocalPermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
 function folderName(folder: string): string {
   return folder.split(/[\\/]/).filter(Boolean).pop() || folder;
@@ -96,8 +94,14 @@ export function NewLocalSessionPage() {
 
   const [prompt, setPrompt] = useState(() => (location.state as { draft?: string } | null)?.draft ?? '');
   const [picked, setPicked] = useState('');
+  // Open Folder in the app menu lands here with a folder, also when this page is already open.
+  const [visit, setVisit] = useState('');
+  if (visit !== location.key) {
+    setVisit(location.key);
+    const chosen = (location.state as { folder?: string } | null)?.folder;
+    if (chosen) setPicked(chosen);
+  }
   const [model, setModel] = useState(DEFAULT_MODEL);
-  const [mode, setMode] = useState<LocalPermissionMode>('default');
   // Older desktop builds ignore files, so the button only shows when they are supported.
   const canAttach = Boolean(localAgent?.attachments);
   const attach = useAttachments(canAttach);
@@ -164,7 +168,7 @@ export function NewLocalSessionPage() {
         local_folder: target,
         device_id: registered.deviceId,
         model,
-        permission_mode: mode,
+        permission_mode: 'default',
         title: content.split('\n')[0]?.slice(0, 80) || folderName(target),
       });
       holdFirstPrompt(session.id, { content, items: attach.items });
@@ -231,23 +235,7 @@ export function NewLocalSessionPage() {
           dropProps={attach.dropProps}
           attachments={<PendingAttachments items={attach.items} onRemove={attach.remove} />}
           tools={
-            <>
-              {canAttach && <AttachButton onFiles={attach.add} disabled={blocked || start.isPending} />}
-              <SelectNative
-                aria-label={t('start.mode')}
-                title={t(`start.modeHelp.${mode}`)}
-                value={mode}
-                onChange={(e) => setMode(e.target.value as LocalPermissionMode)}
-                disabled={blocked || start.isPending}
-                className="h-7 w-32 text-[11px]"
-              >
-                {MODES.map((value) => (
-                  <option key={value} value={value}>
-                    {t(`start.mode.${value}`)}
-                  </option>
-                ))}
-              </SelectNative>
-            </>
+            canAttach && <AttachButton onFiles={attach.add} disabled={blocked || start.isPending} />
           }
           choices={
             <>

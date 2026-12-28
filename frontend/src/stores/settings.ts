@@ -53,7 +53,9 @@ export function applyAppSettings(settings: AppSettings): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.style.setProperty('--transcript-max', settings.transcriptWidth === 'wide' ? '64rem' : '48rem');
-  root.style.zoom = `${settings.zoom}%`;
+  // The desktop app zooms the whole window itself; doing both would zoom twice.
+  const desktopZoom = getDesktop()?.settings?.setZoom;
+  root.style.zoom = desktopZoom ? '' : `${settings.zoom}%`;
   root.classList.toggle('reduce-motion', settings.motion === 'reduced');
   root.classList.toggle('more-contrast', settings.contrast === 'more');
   root.style.setProperty(
@@ -62,7 +64,7 @@ export function applyAppSettings(settings: AppSettings): void {
       ? 'ui-sans-serif, system-ui, "Segoe UI", sans-serif'
       : '"Inter Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif',
   );
-  void getDesktop()?.settings?.setZoom(settings.zoom);
+  void desktopZoom?.(settings.zoom);
 }
 
 interface SettingsState extends AppSettings {

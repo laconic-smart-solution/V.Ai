@@ -48,6 +48,7 @@ import {
   previewReload,
   setPreviewBounds,
 } from './preview';
+import { appMenuState, pickFileInFolder, runAppMenu, trackWindow, type AppMenuHost } from './appMenu';
 import { addGrant, handlePcRequest, listGrants, removeGrant } from './pc/access';
 import { handleScheme, registerScheme } from './protocol';
 import { productVersion } from './productVersion';
@@ -107,6 +108,18 @@ function flushLink(): void {
   pendingLink = null;
 }
 
+/** The app draws its own menu button. macOS keeps the system menu bar, which is outside the window. */
+function hideNativeMenu(win: BrowserWindow): void {
+  if (process.platform !== 'darwin') win.setMenuBarVisibility(false);
+}
+
+function changeServer(): void {
+  showWindow();
+  void window?.loadURL(`${APP_ORIGIN}${SETUP_PATH}`);
+}
+
+const menuHost: AppMenuHost = { mainWindow: () => window, openWindow: openAppWindow, changeServer };
+
 function createWindow(): void {
   linksReady = false;
   window = new BrowserWindow({
@@ -126,6 +139,7 @@ function createWindow(): void {
       spellcheck: true,
     },
   });
+  hideNativeMenu(window);
   window.once('ready-to-show', () => window?.show());
   window.on('close', (event) => {
     if (!quitting && loadDesktopSettings().keepInTray) {
@@ -161,6 +175,8 @@ function openAppWindow(route: string): void {
       spellcheck: true,
     },
   });
+  hideNativeMenu(child);
+  trackWindow(child);
   child.once('ready-to-show', () => child.show());
   void child.loadURL(`${APP_ORIGIN}${route}`);
 }
@@ -286,6 +302,16 @@ function registerIpc(): void {
     }
     openAppWindow(route);
     return { ok: true };
+  });
+  ipcMain.handle('desktop:menu-state', (event) =>
+    fromApp(event) ? appMenuState(event.sender, menuHost) : { canReopenWindow: false, windows: [] },
+  );
+  ipcMain.on('desktop:menu-run', (event, action: unknown, value: unknown) => {
+    if (fromApp(event)) runAppMenu(event.sender, menuHost, action, value);
+  });
+  ipcMain.handle('desktop:menu-pick-file', (event, folder: unknown) => {
+    const target = fromApp(event) ? BrowserWindow.fromWebContents(event.sender) : null;
+    return target && typeof folder === 'string' ? pickFileInFolder(target, folder) : { ok: false, canceled: true };
   });
   ipcMain.handle('desktop:preview-back', (event) => {
     if (fromApp(event)) previewBack();
@@ -469,14 +495,7 @@ function registerIpc(): void {
 
 function buildMenus(): void {
   const mac = process.platform === 'darwin';
-  const go = (route: string) => () => {
-    showWindow();
-    void window?.loadURL(`${APP_ORIGIN}${route}`);
-  };
-  const changeServer: MenuItemConstructorOptions = {
-    label: 'Change server…',
-    click: go(SETUP_PATH),
-  };
+  const serverItem: MenuItemConstructorOptions = { label: 'Change server…', click: changeServer };
   const checkUpdates: MenuItemConstructorOptions = {
     label: 'Check for updates…',
     click: () => {
@@ -487,7 +506,7 @@ function buildMenus(): void {
     ...(mac ? [{ role: 'appMenu' as const }] : []),
     {
       label: 'File',
-      submenu: [changeServer, checkUpdates, { type: 'separator' }, { role: mac ? 'close' : 'quit' }],
+      submenu: [serverItem, checkUpdates, { type: 'separator' }, { role: mac ? 'close' : 'quit' }],
     },
     { role: 'editMenu' },
     {
@@ -511,7 +530,7 @@ function buildMenus(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open V Ai', click: showWindow },
-      changeServer,
+      serverItem,
       { type: 'separator' },
       { role: 'quit' },
     ]),

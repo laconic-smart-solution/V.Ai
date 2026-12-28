@@ -530,3 +530,13 @@ html.more-contrast {
   --border: color-mix(in srgb, var(--foreground) 45%, var(--border));
   --muted-foreground: var(--foreground);
 }
+
+/* Find in the page (features/menu/find.ts) */
+::highlight(app-find) {
+  background-color: rgb(250 204 21 / 0.4);
+}
+
+::highlight(app-find-current) {
+  background-color: rgb(249 115 22);
+  color: #000;
+}

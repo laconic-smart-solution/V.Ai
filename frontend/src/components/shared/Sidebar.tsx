@@ -19,7 +19,7 @@ import {
   Sun,
   User as UserIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { projectsApi, sessionsApi } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryKeys';
@@ -36,8 +36,16 @@ import {
 import { LanguageMenu } from '@/components/shared/LanguageMenu';
 import { DesktopUpdateButton } from './DesktopUpdateButton';
 import { SessionActionsMenu } from '@/components/shared/SessionActionsMenu';
+import { AppMenu } from '@/features/menu/AppMenu';
 import { useI18n } from '@/i18n';
-import { loadSessionPrefs, saveSessionPrefs, toggleId, type SessionPrefs } from '@/lib/sessionPrefs';
+import { recentSessions, sessionHref } from '@/lib/sessionList';
+import {
+  loadSessionPrefs,
+  saveSessionPrefs,
+  SESSION_PREFS_CHANGED,
+  type SessionPrefs,
+  toggleId,
+} from '@/lib/sessionPrefs';
 import { cn } from '@/lib/utils';
 import { installationGuideUrl, openExternalLink, pricingUrl } from '@/lib/externalLinks';
 import { getDesktop } from '@/platform/desktop';
@@ -56,7 +64,7 @@ interface SidebarProps {
   adminNav: NavItem[];
   onOpenSearch: () => void;
   onOpenProfile: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (page?: 'general' | 'desktop') => void;
   onToggleTheme: () => void;
   onSignOut?: () => void;
   onPluginsBlocked?: () => void;
@@ -79,15 +87,6 @@ function statusDot(status: string): string {
   if (status === 'WAITING_FOR_APPROVAL') return 'bg-amber-500';
   if (status === 'FAILED') return 'bg-red-500';
   return 'bg-transparent';
-}
-
-function activity(session: SessionOut): string {
-  return session.last_activity_at ?? session.created_at;
-}
-
-function sessionHref(session: SessionOut): string {
-  if (session.location === 'local') return `/local/${session.id}`;
-  return session.project_id ? `/projects/${session.project_id}?session=${session.id}` : '/projects';
 }
 
 function NavRow({
@@ -143,6 +142,13 @@ function SessionTree({
     if (user?.id) saveSessionPrefs(user.id, next);
   };
 
+  // The app menu saves sections too.
+  useEffect(() => {
+    const reload = () => setPrefs(loadSessionPrefs(user?.id ?? ''));
+    window.addEventListener(SESSION_PREFS_CHANGED, reload);
+    return () => window.removeEventListener(SESSION_PREFS_CHANGED, reload);
+  }, [user?.id]);
+
   const projects = useQuery({
     queryKey: queryKeys.projects({ limit: 100, offset: 0 }),
     queryFn: () => projectsApi.list({ limit: 100, offset: 0 }),
@@ -159,17 +165,11 @@ function SessionTree({
     return names;
   }, [projects.data]);
 
-  const recents = useMemo(() => {
-    return [...(sessions.data?.items ?? [])]
-      .filter((session) => {
-        if (!desktop || !canLocal) return session.location !== 'local';
-        return workspaceMode === 'local' ? session.location === 'local' : session.location !== 'local';
-      })
-      .filter((session) =>
-        showArchived ? prefs.archived.includes(session.id) : !prefs.archived.includes(session.id),
-      )
-      .sort((a, b) => activity(b).localeCompare(activity(a)));
-  }, [sessions.data, desktop, canLocal, workspaceMode, showArchived, prefs.archived]);
+  const showLocal = desktop && canLocal && workspaceMode === 'local';
+  const recents = useMemo(
+    () => recentSessions(sessions.data?.items ?? [], prefs, showLocal, showArchived),
+    [sessions.data, prefs, showLocal, showArchived],
+  );
 
   if (projects.isPending || sessions.isPending) {
     return <p className="px-2.5 py-2 text-xs text-muted-foreground">{t('sidebar.loadingSessions')}</p>;
@@ -185,11 +185,7 @@ function SessionTree({
     shown.some((session) => prefs.sectionOf[session.id] === section),
   );
   const loose = shown.filter((session) => !prefs.sectionOf[session.id]);
-  const archivedCount = (sessions.data?.items ?? []).filter((session) => {
-    if (!prefs.archived.includes(session.id)) return false;
-    if (!desktop || !canLocal) return session.location !== 'local';
-    return workspaceMode === 'local' ? session.location === 'local' : session.location !== 'local';
-  }).length;
+  const archivedCount = recentSessions(sessions.data?.items ?? [], prefs, showLocal, true).length;
 
   const renderSession = (session: SessionOut) => {
     const active =
@@ -311,7 +307,8 @@ export function Sidebar({
   const theme = useUiStore((s) => s.theme);
   const canCode = can('coding:use');
   const canLocal = can('local:sessions');
-  const desktop = Boolean(getDesktop());
+  const bridge = getDesktop();
+  const desktop = Boolean(bridge);
   const workspaceMode = useUiStore((s) => s.workspaceMode);
   const setWorkspaceMode = useUiStore((s) => s.setWorkspaceMode);
   const splitModes = desktop && canLocal;
@@ -387,7 +384,17 @@ export function Sidebar({
         collapsed ? 'w-14' : 'w-[260px]',
       )}
     >
-      <div className={cn('flex h-12 items-center gap-1 px-2', collapsed && 'justify-center')}>
+      <div className={cn('flex items-center gap-1 px-2', collapsed ? 'min-h-12 flex-col justify-center py-2' : 'h-12')}>
+        {bridge?.menu && (
+          <AppMenu
+            desktop={{ ...bridge, menu: bridge.menu }}
+            splitModes={splitModes}
+            onNewSession={startSession}
+            onMode={chooseMode}
+            onOpenSearch={onOpenSearch}
+            onOpenSettings={onOpenSettings}
+          />
+        )}
         <button
           type="button"
           onClick={toggleSidebar}
@@ -538,7 +545,7 @@ export function Sidebar({
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onOpenSettings}>
+                <DropdownMenuItem onSelect={() => onOpenSettings()}>
                   <Settings className="h-4 w-4" />
                   {t('settings.title')}
                 </DropdownMenuItem>
