@@ -31,6 +31,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { getDesktop } from '@/platform/desktop';
+import { useThisDevice } from '@/platform/thisDevice';
+import { isOnThisDevice } from '@/lib/sessionList';
 import {
   formatBytes,
   formatDateTime,
@@ -70,6 +72,7 @@ export function DashboardPage() {
 
   const canCode = can('coding:use');
   const canLocal = can('local:sessions') && Boolean(getDesktop());
+  const deviceId = useThisDevice(canLocal).data?.deviceId;
 
   const statusQuery = useQuery({
     queryKey: queryKeys.workspaceStatus,
@@ -503,7 +506,7 @@ export function DashboardPage() {
               <LoadingState />
             ) : sessionsQuery.error ? (
               <ErrorState error={sessionsQuery.error} onRetry={() => void sessionsQuery.refetch()} />
-            ) : sessionsQuery.data.items.filter((session) => canLocal || session.location !== 'local').length === 0 ? (
+            ) : sessionsQuery.data.items.filter((session) => isOnThisDevice(session, deviceId)).length === 0 ? (
               <EmptyState
                 title="No coding sessions yet"
                 description="Open a project and start a new session in the Chat panel."
@@ -511,7 +514,7 @@ export function DashboardPage() {
             ) : (
               <div className="divide-y divide-border">
                 {sessionsQuery.data.items
-                  .filter((session) => canLocal || session.location !== 'local')
+                  .filter((session) => isOnThisDevice(session, deviceId))
                   .map((session) => {
                     const isLocal = session.location === 'local';
                     const href = isLocal

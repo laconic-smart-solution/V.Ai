@@ -49,6 +49,7 @@ import {
 import { cn } from '@/lib/utils';
 import { installationGuideUrl, openExternalLink, pricingUrl } from '@/lib/externalLinks';
 import { getDesktop } from '@/platform/desktop';
+import { useThisDevice } from '@/platform/thisDevice';
 import { useUiStore } from '@/stores/ui';
 
 export interface NavItem {
@@ -166,12 +167,14 @@ function SessionTree({
   }, [projects.data]);
 
   const showLocal = desktop && canLocal && workspaceMode === 'local';
+  const device = useThisDevice(showLocal);
+  const deviceId = device.data?.deviceId;
   const recents = useMemo(
-    () => recentSessions(sessions.data?.items ?? [], prefs, showLocal, showArchived),
-    [sessions.data, prefs, showLocal, showArchived],
+    () => recentSessions(sessions.data?.items ?? [], prefs, showLocal, deviceId, showArchived),
+    [sessions.data, prefs, showLocal, deviceId, showArchived],
   );
 
-  if (projects.isPending || sessions.isPending) {
+  if (projects.isPending || sessions.isPending || (showLocal && device.isPending)) {
     return <p className="px-2.5 py-2 text-xs text-muted-foreground">{t('sidebar.loadingSessions')}</p>;
   }
   if (projects.error || sessions.error) {
@@ -185,7 +188,7 @@ function SessionTree({
     shown.some((session) => prefs.sectionOf[session.id] === section),
   );
   const loose = shown.filter((session) => !prefs.sectionOf[session.id]);
-  const archivedCount = recentSessions(sessions.data?.items ?? [], prefs, showLocal, true).length;
+  const archivedCount = recentSessions(sessions.data?.items ?? [], prefs, showLocal, deviceId, true).length;
 
   const renderSession = (session: SessionOut) => {
     const active =

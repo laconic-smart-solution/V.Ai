@@ -35,6 +35,8 @@ function send(msg: HostToMainMessage): void {
 
 let config: LocalStartConfig | null = null;
 let sdkSessionId: string | null = null;
+// Claude deletes chats after 30 days, but the sidebar still lists them. Keep them for 100 years.
+const KEEP_CHATS = { cleanupPeriodDays: 36500 };
 let permissionMode: LocalPermissionMode = 'default';
 let activeAbort: AbortController | null = null;
 let activeQuery: {
@@ -247,6 +249,7 @@ async function handleMcpAuth(
         model: config.model,
         permissionMode: 'default',
         settingSources: [],
+        settings: KEEP_CHATS,
         env: buildScrubbedEnv(config),
         abortController,
         mcpServers,
@@ -384,6 +387,7 @@ async function handlePrompt(
     model,
     permissionMode: permissionMode === 'plan' ? 'plan' : 'default',
     settingSources: [],
+    settings: KEEP_CHATS,
     includePartialMessages: true,
     // Newer models omit thinking text unless the session asks for the summary.
     thinking: { type: 'adaptive', display: 'summarized' },

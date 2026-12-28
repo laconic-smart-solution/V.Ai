@@ -21,6 +21,7 @@ import { TOOL_KEYS, type ToolId } from '@/features/projects/tools';
 import { type MessageKey, useI18n } from '@/i18n';
 import { installationGuideUrl, openExternalLink } from '@/lib/externalLinks';
 import { recentSessions, sessionHref, sidebarOrder } from '@/lib/sessionList';
+import { THIS_DEVICE } from '@/platform/thisDevice';
 import { loadSessionPrefs } from '@/lib/sessionPrefs';
 import { cn } from '@/lib/utils';
 import type { DesktopBridge, DesktopMenuAction, DesktopMenuState } from '@/platform/desktop';
@@ -180,7 +181,8 @@ export function AppMenu({ desktop, splitModes, onNewSession, onMode, onOpenSearc
   const moveSession = (by: 1 | -1, waiting = false) => () => {
     const prefs = loadSessionPrefs(user?.id ?? '');
     const live = useSessionEventsStore.getState().sessions;
-    const list = sidebarOrder(recentSessions(sessions(), prefs, splitModes && mode === 'local'), prefs);
+    const deviceId = queryClient.getQueryData<{ deviceId: string | null }>(THIS_DEVICE)?.deviceId;
+    const list = sidebarOrder(recentSessions(sessions(), prefs, splitModes && mode === 'local', deviceId), prefs);
     const at = list.findIndex((session) => session.id === sessionId);
     for (let i = 1; i <= list.length; i += 1) {
       const from = at < 0 && by < 0 ? 0 : at;

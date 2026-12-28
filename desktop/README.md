@@ -11,6 +11,14 @@ plus access to folders on this computer.
 - Tray icon, system notification when Claude waits for approval, and links:
   `laconic://session/<id>` and `laconic://projects/<id>` (installed app only).
 
+## Where chats on this computer are kept
+
+Claude's memory of each "On this computer" chat is in `.ctu` in the home folder
+(`C:\Users\<name>\.ctu`), laid out like Claude's `.claude`: `projects/<project folder>/<chat>.jsonl`.
+`chats.json` says which file belongs to which chat. The messages are also saved on the server, but
+each computer lists only the chats that were started on it. Chats from older versions are copied from
+`claude-local-config` in the app's data folder at the first start; the old files are left as they are.
+
 ## Folders on this computer
 
 Claude still runs on the server. It can ask to list, read, search, create or edit files on this

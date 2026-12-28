@@ -3,7 +3,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { findCut, findTranscript, forkTranscript } = require('../dist/local/forkTranscript.js');
+const { findTranscript } = require('../dist/local/chatFiles.js');
+const { findCut, forkTranscript } = require('../dist/local/forkTranscript.js');
 
 const SDK_ID = '11111111-2222-4333-8444-555555555555';
 let n = 0;
@@ -38,22 +39,22 @@ test('refuses a message it cannot find', () => {
   assert.strictEqual(findCut(entries, { role: 'user', text: null, occurrence: 0, reply_id: null }), -1);
 });
 
-test('copies into the new session folder and leaves the original alone', () => {
+test('copies next to the original under a new id and leaves the original alone', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-'));
-  const from = path.join(root, 'old');
-  const to = path.join(root, 'new');
-  fs.mkdirSync(path.join(from, 'projects', 'D--demo'), { recursive: true });
-  const file = path.join(from, 'projects', 'D--demo', `${SDK_ID}.jsonl`);
-  const original = `${entries.map((e) => JSON.stringify(e)).join('\n')}\n{"type":"us`;
+  const dir = path.join(root, 'projects', 'D--demo');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${SDK_ID}.jsonl`);
+  const saved = entries.map((e) => ({ ...e, sessionId: SDK_ID }));
+  const original = `${saved.map((e) => JSON.stringify(e)).join('\n')}\n{"type":"us`;
   fs.writeFileSync(file, original);
 
-  assert.strictEqual(findTranscript(from, SDK_ID), file);
-  assert.strictEqual(findTranscript(to, SDK_ID), null);
-  assert.strictEqual(forkTranscript(file, to, { role: 'user', text: 'other', occurrence: 0 }), false);
-  assert.strictEqual(fs.existsSync(to), false);
+  assert.strictEqual(findTranscript(root, SDK_ID), file);
+  assert.strictEqual(forkTranscript(file, { role: 'user', text: 'other', occurrence: 0 }), null);
+  assert.deepStrictEqual(fs.readdirSync(dir), [`${SDK_ID}.jsonl`]);
 
-  assert.strictEqual(forkTranscript(file, to, { role: 'assistant', message_id: 'msg_1', occurrence: 0 }), true);
-  const copy = fs.readFileSync(findTranscript(to, SDK_ID), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepStrictEqual(copy, JSON.parse(JSON.stringify(entries.slice(0, 5))));
+  const id = forkTranscript(file, { role: 'assistant', message_id: 'msg_1', occurrence: 0 });
+  assert.notStrictEqual(id, SDK_ID);
+  const copy = fs.readFileSync(findTranscript(root, id), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepStrictEqual(copy, JSON.parse(JSON.stringify(saved.slice(0, 5).map((e) => ({ ...e, sessionId: id })))));
   assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
 });

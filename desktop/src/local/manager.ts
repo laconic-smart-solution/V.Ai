@@ -6,6 +6,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { appFolders, ctuDir } from '../ctuDir';
 import { AccessError, blockedFolders, checkGrant } from '../pc/paths';
 import {
   clearSessionDeviceToken,
@@ -23,10 +24,11 @@ import { saveAttachments } from './attachments';
 import { safeAuthUrl } from './mcpAuth';
 import { closeMcpAuthWindow, openMcpAuthWindow } from './mcpAuthWindow';
 import { parseMcpProxy, type McpProxyConfig } from './mcpProxy';
-import { rememberSessionMcpOAuth, restoreSessionMcpOAuth } from './mcpOAuthStore';
+import { rememberMcpOAuth, restoreMcpOAuth } from './mcpOAuthStore';
 import { mcpServersForPrompt, setGoogleMcpAuth } from './mcpStore';
-import { findTranscript, forkTranscript, type ForkPoint } from './forkTranscript';
-import { latestSdkSessionId, loadSdkSessionId, saveSdkSessionId } from './sdkSessionStore';
+import { findTranscript } from './chatFiles';
+import { forkTranscript, type ForkPoint } from './forkTranscript';
+import { loadSdkSessionId, prepareChats, saveSdkSessionId } from './sdkSessionStore';
 import { evaluateLocalTool, sanitizePermissionMode } from './policy';
 import type {
   HostToMainMessage,
@@ -61,7 +63,7 @@ export function hasPendingLocalWork(): boolean {
     s.activeTurns > 0 || s.pendingApprovals.size > 0 || s.pendingMcpAuth.size > 0 ||
     s.uploadQueue.length > 0 || Boolean(s.flushing));
 }
-const blocked = () => blockedFolders(app.getPath('home'), process.env, [app.getPath('userData')]);
+const blocked = () => blockedFolders(app.getPath('home'), process.env, appFolders());
 
 function killProcessTree(pid: number | undefined): void {
   if (!pid) return;
@@ -245,9 +247,26 @@ export async function ensureRegisteredDevice(): Promise<
   return { ok: true, deviceId: id, name: identity.name, platform: identity.platform };
 }
 
-export function getDeviceSummary(): { deviceId: string | null; name: string; platform: string } {
+/**
+ * This computer as the signed-in person's account knows it. The id is looked up, because the saved one
+ * can belong to someone else who signed in here. Nothing is registered: that happens with the first chat.
+ */
+export async function getDeviceSummary(): Promise<{ deviceId: string | null; name: string; platform: string }> {
   const identity = getOrCreateDeviceIdentity();
-  return { deviceId: getSavedDeviceId(), name: identity.name, platform: identity.platform };
+  let deviceId = getSavedDeviceId();
+  try {
+    const res = await serverApiFetch('/devices');
+    if (res.ok && Array.isArray(res.data)) {
+      const mine = (res.data as Array<{ id: string; fingerprint: string }>).find(
+        (device) => device.fingerprint === identity.fingerprint,
+      );
+      deviceId = mine ? String(mine.id) : null;
+      if (deviceId) saveDeviceIdForServer(deviceId);
+    }
+  } catch {
+    // Offline: the saved id is the best guess.
+  }
+  return { deviceId, name: identity.name, platform: identity.platform };
 }
 
 function sendToRenderer(win: BrowserWindow, channel: string, payload: unknown): void {
@@ -297,9 +316,6 @@ function notifyAttention(win: BrowserWindow, toolName: string): void {
   note.show();
 }
 
-const localConfigDir = (sessionId: string) =>
-  path.join(app.getPath('userData'), 'claude-local-config', sessionId);
-
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** New local session with the conversation up to one message. The original is only read. */
@@ -310,10 +326,10 @@ export async function forkLocalSession(
 ): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
   if (!SESSION_ID.test(sessionId)) return { ok: false, error: 'Unknown session.' };
   const active = sessions.get(sessionId);
-  const configDir = localConfigDir(sessionId);
-  const sdkSessionId = active?.sdkSessionId ?? loadSdkSessionId(sessionId) ?? latestSdkSessionId(configDir);
-  const transcript = sdkSessionId ? findTranscript(configDir, sdkSessionId) : null;
-  if (!sdkSessionId || !transcript) {
+  await prepareChats();
+  const sdkSessionId = active?.sdkSessionId ?? loadSdkSessionId(sessionId);
+  const transcript = sdkSessionId ? findTranscript(ctuDir(), sdkSessionId) : null;
+  if (!transcript) {
     return { ok: false, error: "This conversation's memory is not on this computer." };
   }
   // The server copies the history, so it needs the newest messages first.
@@ -329,8 +345,9 @@ export async function forkLocalSession(
   const created = res.data as { id: string; fork_point: ForkPoint };
   let error = "Claude's memory of this message is no longer available, so it cannot be forked.";
   try {
-    if (SESSION_ID.test(created.id) && forkTranscript(transcript, localConfigDir(created.id), created.fork_point)) {
-      saveSdkSessionId(created.id, sdkSessionId);
+    const copy = SESSION_ID.test(created.id) ? forkTranscript(transcript, created.fork_point) : null;
+    if (copy) {
+      saveSdkSessionId(created.id, copy);
       return { ok: true, sessionId: created.id };
     }
   } catch (err) {
@@ -377,6 +394,19 @@ export async function startLocalSession(
     return { ok: true };
   }
 
+  // Its files and Claude's memory of it are on the computer where it was started.
+  if (params.deviceId) {
+    const here = (await getDeviceSummary()).deviceId;
+    if (here && here !== params.deviceId) {
+      return {
+        ok: false,
+        code: 'OTHER_COMPUTER',
+        error: 'This chat was started on another computer. Open it there to continue.',
+      };
+    }
+  }
+  await prepareChats();
+
   // Obtain short-lived opaque device token directly in Main Process (never sent to renderer!)
   let tokenBundle = loadSessionDeviceToken(params.sessionId);
   if (!tokenBundle) {
@@ -405,8 +435,7 @@ export async function startLocalSession(
     : tokenBundle.llmBaseUrl;
 
   const permMode = sanitizePermissionMode(params.permissionMode, params.allowAcceptEdits);
-  const configDir = localConfigDir(params.sessionId);
-  restoreSessionMcpOAuth(params.sessionId);
+  restoreMcpOAuth();
   const mcpProxy = await loadMcpProxy();
   await loadGoogleMcpAuth();
 
@@ -428,10 +457,9 @@ export async function startLocalSession(
     pendingMcpAuth: new Map(),
     uploadQueue: [],
     flushTimer: null,
-    sdkSessionId: loadSdkSessionId(params.sessionId) ?? latestSdkSessionId(configDir),
+    sdkSessionId: loadSdkSessionId(params.sessionId),
   };
   sessions.set(params.sessionId, active);
-  if (active.sdkSessionId) saveSdkSessionId(params.sessionId, active.sdkSessionId);
 
   active.flushTimer = setInterval(() => {
     void flushEventQueue(active);
@@ -471,7 +499,7 @@ export async function startLocalSession(
 
     if (msg.type === 'turn_done') {
       active.activeTurns = Math.max(0, active.activeTurns - 1);
-      rememberSessionMcpOAuth(active.sessionId);
+      rememberMcpOAuth();
       void flushEventQueue(active);
       return;
     }
@@ -491,7 +519,7 @@ export async function startLocalSession(
       const finish = active.pendingMcpAuth.get(msg.requestId);
       if (finish) {
         active.pendingMcpAuth.delete(msg.requestId);
-        if (msg.ok) rememberSessionMcpOAuth(active.sessionId);
+        if (msg.ok) rememberMcpOAuth();
         finish(msg.ok ? { ok: true } : { ok: false, error: msg.error || 'Could not finish the sign-in.' });
       }
       return;
@@ -609,7 +637,7 @@ export async function startLocalSession(
       allowAcceptEdits: params.allowAcceptEdits,
       llmBaseUrl: effectiveLlmBaseUrl,
       deviceToken: tokenBundle.token,
-      claudeConfigDir: configDir,
+      claudeConfigDir: ctuDir(),
       sdkSessionId: active.sdkSessionId,
       mcpProxy,
     },

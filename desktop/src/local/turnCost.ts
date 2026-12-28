@@ -1,7 +1,7 @@
 // Claude reports the cost of the whole chat so far with every result, also after a resume.
 // The server follows the same rules: backend/app/usage/running_total.py.
 import fs from 'node:fs';
-import { findTranscript } from './forkTranscript';
+import { findTranscript } from './chatFiles';
 
 /** The total Claude restores when it resumes this chat: its last saved "cost-state" line. */
 export function savedCost(configDir: string, sdkSessionId: string | null | undefined): number {

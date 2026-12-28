@@ -35,6 +35,10 @@ const REFUSE_CMD_PATTERNS: Array<{ re: RegExp; reason: string }> = [
     reason: 'Inspecting sensitive environment variables or tokens is blocked by policy.',
   },
   {
+    re: /\.ctu[\\/]+\.credentials/i,
+    reason: 'Reading the sign-ins saved by V Ai is blocked by policy.',
+  },
+  {
     re: /\brm\s+-[a-z]*r[a-z]*f?[a-z]*\s+([/~]|\\|\$home|[a-z]:[\\/]?)\s*($|[;&|])/i,
     reason: 'Root or home directory recursive deletion is blocked by policy.',
   },

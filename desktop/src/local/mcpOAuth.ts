@@ -1,5 +1,4 @@
-// MCP sign-in is stored by Claude inside each local session folder. A new session,
-// or a session started after an upgrade, can keep only a partial record and then
+// MCP sign-in is stored by Claude in the .ctu folder. A new session, or a session started after an upgrade, can keep only a partial record and then
 // treat a saved connection as signed out. These helpers keep the complete record.
 
 export interface McpOAuthRecord {

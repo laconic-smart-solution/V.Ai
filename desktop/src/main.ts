@@ -37,6 +37,7 @@ import {
   stopLocalSession,
 } from './local/manager';
 import { addMcpServer, connectBuiltin, listMcpSummaries, removeMcpServer, searchCatalog } from './local/mcpStore';
+import { prepareChats } from './local/sdkSessionStore';
 import type { LocalPermissionMode } from './local/types';
 import { proxyApiRequest } from './apiProxy';
 import {
@@ -567,6 +568,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     buildMenus();
     createWindow();
+    void prepareChats();
     startUpdateChecks();
     app.on('activate', showWindow);
   });

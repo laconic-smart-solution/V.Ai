@@ -26,7 +26,7 @@ export function isSensitive(file: string): boolean {
   return SENSITIVE.test(path.basename(file));
 }
 
-/** The folders no grant can open. `extra` holds the app's own data folder. */
+/** The folders no grant can open. `extra` holds the app's own data folders. */
 export function blockedFolders(home: string, env: NodeJS.ProcessEnv, extra: string[]): string[] {
   const list = [...extra];
   if (WINDOWS) {

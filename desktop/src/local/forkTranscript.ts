@@ -1,7 +1,9 @@
 // Copies a Claude transcript up to one message, for "Fork from here" on a local session.
 // The server cuts its own transcripts with the same rules: backend/app/claude/fork.py.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { renameSession } from './chatFiles';
 
 /** Where to cut, as described by POST /sessions/{id}/fork. */
 export interface ForkPoint {
@@ -72,22 +74,11 @@ export function findCut(entries: Array<Entry | null>, point: ForkPoint): number 
   return prompts.filter((p) => p.index < reply.index).at(-1)?.index ?? -1;
 }
 
-/** The transcript of one Claude session inside a local session's own config folder. */
-export function findTranscript(configDir: string, sdkSessionId: string): string | null {
-  const projects = path.join(configDir, 'projects');
-  if (!fs.existsSync(projects)) return null;
-  for (const name of fs.readdirSync(projects)) {
-    const file = path.join(projects, name, `${sdkSessionId}.jsonl`);
-    if (fs.existsSync(file)) return file;
-  }
-  return null;
-}
-
 /**
- * Writes the cut copy into the new session's config folder. Every local session has its own folder,
- * so the copy keeps the same Claude session id without touching the original.
+ * Writes the cut copy next to the original, under a new Claude session id because all chats share
+ * one folder. Returns that id, or null when the message is not in this transcript.
  */
-export function forkTranscript(source: string, targetConfigDir: string, point: ForkPoint): boolean {
+export function forkTranscript(source: string, point: ForkPoint): string | null {
   const lines = fs.readFileSync(source, 'utf8').split('\n').filter((line) => line.trim());
   const entries = lines.map((line) => {
     try {
@@ -97,10 +88,9 @@ export function forkTranscript(source: string, targetConfigDir: string, point: F
     }
   });
   const cut = findCut(entries, point);
-  if (cut < 0) return false;
-  const kept = lines.slice(0, cut + 1).filter((_, i) => entries[i]);
-  const dir = path.join(targetConfigDir, 'projects', path.basename(path.dirname(source)));
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, path.basename(source)), `${kept.join('\n')}\n`, { mode: 0o600, flag: 'wx' });
-  return true;
+  if (cut < 0) return null;
+  const id = crypto.randomUUID();
+  const kept = renameSession(lines.slice(0, cut + 1), path.basename(source, '.jsonl'), id);
+  fs.writeFileSync(path.join(path.dirname(source), `${id}.jsonl`), `${kept.join('\n')}\n`, { mode: 0o600, flag: 'wx' });
+  return id;
 }

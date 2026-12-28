@@ -21,6 +21,7 @@ import { LocationPicker, NewSessionComposer } from '@/features/home/NewSessionCo
 import { checkCredit } from '@/features/usage/credit';
 import { useI18n } from '@/i18n';
 import { getDesktop, type LocalRuntimeCheck } from '@/platform/desktop';
+import { THIS_DEVICE, useThisDevice } from '@/platform/thisDevice';
 import { useUiStore } from '@/stores/ui';
 import { holdFirstPrompt } from './firstPrompt';
 
@@ -118,11 +119,7 @@ export function NewLocalSessionPage() {
         issues: [t('start.runtimeUnknown')],
       })),
   });
-  const device = useQuery({
-    queryKey: ['desktop', 'device-info'],
-    enabled: Boolean(localAgent),
-    queryFn: () => localAgent!.deviceInfo(),
-  });
+  const device = useThisDevice();
   const sessions = useQuery({
     queryKey: queryKeys.sessions({ limit: 200, offset: 0 }),
     queryFn: () => sessionsApi.list({ limit: 200, offset: 0 }),
@@ -177,6 +174,8 @@ export function NewLocalSessionPage() {
     onSuccess: (session) => {
       if (!session) return;
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      // The first chat is what registers this computer.
+      void queryClient.invalidateQueries({ queryKey: THIS_DEVICE });
       navigate(`/local/${session.id}`);
     },
     onError: (err) => {

@@ -7,6 +7,7 @@ import { queryKeys } from '@/api/queryKeys';
 import type { SessionOut } from '@/api/types';
 import { loadSessionPrefs, saveSessionPrefs } from '@/lib/sessionPrefs';
 import type { DesktopBridge } from '@/platform/desktop';
+import { THIS_DEVICE } from '@/platform/thisDevice';
 import { usePanelStore } from '@/stores/panel';
 import { useSettingsStore } from '@/stores/settings';
 import { useUiStore } from '@/stores/ui';
@@ -16,11 +17,12 @@ import { useFindStore } from './find';
 vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => ({ user: { id: 'u1' }, can: () => true }) }));
 
 const session = (id: string, at: string, extra = {}) =>
-  ({ id, title: `Chat ${id}`, location: 'local', status: 'COMPLETED', created_at: at, last_activity_at: at, ...extra }) as SessionOut;
+  ({ id, title: `Chat ${id}`, location: 'local', device_id: 'dev1', status: 'COMPLETED', created_at: at, last_activity_at: at, ...extra }) as SessionOut;
 const SESSIONS = [
   session('a', '2026-12-03'),
   session('b', '2026-12-02', { status: 'WAITING_FOR_APPROVAL' }),
   session('c', '2026-12-01'),
+  session('elsewhere', '2026-12-04', { device_id: 'dev2' }),
 ];
 
 const run = vi.fn();
@@ -47,6 +49,7 @@ function show(path = '/local/a') {
   } as unknown as DesktopBridge & { menu: NonNullable<DesktopBridge['menu']> };
   const client = new QueryClient();
   client.setQueryData(queryKeys.sessions({ limit: 200, offset: 0 }), { items: SESSIONS });
+  client.setQueryData(THIS_DEVICE, { deviceId: 'dev1' });
   const page = (
     <main>
       <AppMenu desktop={desktop} splitModes {...props} />

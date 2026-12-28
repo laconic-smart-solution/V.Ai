@@ -2,12 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
+import { ctuDir } from '../ctuDir';
 import { mergeOAuthMaps, readOAuthMap, type McpOAuthMap } from './mcpOAuth';
 
 const sharedFile = () => path.join(app.getPath('userData'), 'mcp-oauth.bin');
-const sessionsRoot = () => path.join(app.getPath('userData'), 'claude-local-config');
-const sessionCredentials = (sessionId: string) =>
-  path.join(sessionsRoot(), sessionId.replace(/[^a-zA-Z0-9_-]/g, ''), '.credentials.json');
+// Claude's own file. All chats share it, as in Claude.
+const credentialsFile = () => path.join(ctuDir(), '.credentials.json');
 
 function canStore(): boolean {
   if (!safeStorage.isEncryptionAvailable()) return false;
@@ -35,38 +35,35 @@ function saveShared(map: McpOAuthMap): void {
   fs.writeFileSync(sharedFile(), safeStorage.encryptString(JSON.stringify({ mcpOAuth: map })), { mode: 0o600 });
 }
 
-function harvestSessionFiles(): McpOAuthMap {
-  const root = sessionsRoot();
-  if (!fs.existsSync(root)) return {};
-  const maps: McpOAuthMap[] = [];
-  for (const name of fs.readdirSync(root)) {
-    const file = path.join(root, name, '.credentials.json');
-    if (fs.existsSync(file)) maps.push(readOAuthMap(readJson(file)));
-  }
-  return mergeOAuthMaps(...maps);
-}
-
-function writeSessionOAuth(sessionId: string, map: McpOAuthMap): void {
-  const file = sessionCredentials(sessionId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const current = readJson(file);
+function writeCredentials(map: McpOAuthMap): void {
+  const current = readJson(credentialsFile());
   const base =
     current && typeof current === 'object' && !Array.isArray(current) ? (current as Record<string, unknown>) : {};
-  const merged = mergeOAuthMaps(readOAuthMap(base), map);
-  fs.writeFileSync(file, JSON.stringify({ ...base, mcpOAuth: merged }), { mode: 0o600 });
+  const before = readOAuthMap(base);
+  const merged = mergeOAuthMaps(before, map);
+  // Other chats may be running with this file, so leave it alone when it is complete.
+  if (JSON.stringify(merged) === JSON.stringify(before)) return;
+  fs.mkdirSync(ctuDir(), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(credentialsFile(), JSON.stringify({ ...base, mcpOAuth: merged }), { mode: 0o600 });
 }
 
-/** Collects complete sign-ins from earlier sessions and writes them into this session. */
-export function restoreSessionMcpOAuth(sessionId: string): void {
-  const merged = mergeOAuthMaps(loadShared(), harvestSessionFiles());
+/** Older versions of the app kept a sign-in file per chat. They are read once, until .ctu has its own. */
+export function adoptOldSignIns(oldRoot: string): void {
+  if (fs.existsSync(credentialsFile()) || !fs.existsSync(oldRoot)) return;
+  const maps = fs
+    .readdirSync(oldRoot)
+    .map((name) => readOAuthMap(readJson(path.join(oldRoot, name, '.credentials.json'))));
+  const merged = mergeOAuthMaps(loadShared(), ...maps);
   saveShared(merged);
-  if (Object.keys(merged).length > 0) writeSessionOAuth(sessionId, merged);
+  if (Object.keys(merged).length > 0) writeCredentials(merged);
 }
 
-/** Saves any refreshed sign-in from this session for the next session and the next app start. */
-export function rememberSessionMcpOAuth(sessionId: string): void {
-  const file = sessionCredentials(sessionId);
-  if (!fs.existsSync(file)) return;
-  const merged = mergeOAuthMaps(loadShared(), harvestSessionFiles(), readOAuthMap(readJson(file)));
-  saveShared(merged);
+/** Gives Claude the sign-ins kept by the app, for example after .ctu was deleted. */
+export function restoreMcpOAuth(): void {
+  writeCredentials(loadShared());
+}
+
+/** Keeps any new or refreshed sign-in for the next app start. */
+export function rememberMcpOAuth(): void {
+  saveShared(mergeOAuthMaps(loadShared(), readOAuthMap(readJson(credentialsFile()))));
 }

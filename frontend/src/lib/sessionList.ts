@@ -10,15 +10,21 @@ function activity(session: SessionOut): string {
   return session.last_activity_at ?? session.created_at;
 }
 
+/** Server chats are everywhere; a local chat only exists on the computer where it was started. */
+export function isOnThisDevice(session: SessionOut, deviceId: string | null | undefined): boolean {
+  return session.location !== 'local' || (Boolean(deviceId) && session.device_id === deviceId);
+}
+
 /** The chats of one side (this computer or the server), newest first. */
 export function recentSessions(
   items: readonly SessionOut[],
   prefs: SessionPrefs,
   local: boolean,
+  deviceId: string | null | undefined,
   archived = false,
 ): SessionOut[] {
   return items
-    .filter((session) => (session.location === 'local') === local)
+    .filter((session) => (session.location === 'local') === local && isOnThisDevice(session, deviceId))
     .filter((session) => prefs.archived.includes(session.id) === archived)
     .sort((a, b) => activity(b).localeCompare(activity(a)));
 }

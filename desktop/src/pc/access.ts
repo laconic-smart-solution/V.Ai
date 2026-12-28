@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getServerUrl } from '../store';
 import { listFolder, readText, replaceOnce, search, writeText } from './ops';
+import { appFolders } from '../ctuDir';
 import { AccessError, blockedFolders, checkGrant, isSensitive, isShared, resolvePath } from './paths';
 
 export interface PcRequest {
@@ -18,7 +19,7 @@ export interface PcRequest {
 export type PcReply = { ok: true; result: string } | { ok: false; error: string };
 
 const grantsFile = () => path.join(app.getPath('userData'), 'folders.json');
-const blocked = () => blockedFolders(app.getPath('home'), process.env, [app.getPath('userData')]);
+const blocked = () => blockedFolders(app.getPath('home'), process.env, appFolders());
 
 function readGrants(): Record<string, string[]> {
   try {
