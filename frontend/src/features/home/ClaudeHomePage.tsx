@@ -80,10 +80,7 @@ export function ClaudeHomePage() {
   const projectOptions = useMemo(() => projects.data?.items ?? [], [projects.data]);
   const projectName = projectOptions.find((project) => project.id === selectedProjectId)?.name ?? '';
 
-  if (!canCode) {
-    if (can('admin:dashboard')) return <Navigate to="/admin" replace />;
-    return <Navigate to="/usage" replace />;
-  }
+  if (!canCode) return <Navigate to="/usage" replace />;
 
   // In "On this computer" mode a new session starts there.
   if (canLocal && workspaceMode === 'local') return <Navigate to="/local" replace />;

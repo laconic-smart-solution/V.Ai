@@ -162,10 +162,7 @@ export function DashboardPage() {
     },
   });
 
-  if (!canCode) {
-    if (can('admin:dashboard')) return <Navigate to="/admin" replace />;
-    return <Navigate to="/usage" replace />;
-  }
+  if (!canCode) return <Navigate to="/usage" replace />;
 
   const ws = statusQuery.data;
   const storagePct =

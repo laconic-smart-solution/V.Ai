@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   BookOpen,
-  ChevronDown,
-  ChevronRight,
   Cloud,
   CreditCard,
   Download,
@@ -15,7 +13,6 @@ import {
   Plus,
   Search,
   Settings,
-  Shield,
   Sun,
   User as UserIcon,
 } from 'lucide-react';
@@ -62,7 +59,6 @@ export interface NavItem {
 
 interface SidebarProps {
   mainNav: NavItem[];
-  adminNav: NavItem[];
   onOpenSearch: () => void;
   onOpenProfile: () => void;
   onOpenSettings: (page?: 'general' | 'desktop') => void;
@@ -293,7 +289,6 @@ function SessionTree({
 
 export function Sidebar({
   mainNav,
-  adminNav,
   onOpenSearch,
   onOpenProfile,
   onOpenSettings,
@@ -317,10 +312,6 @@ export function Sidebar({
   const splitModes = desktop && canLocal;
   const guideUrl = installationGuideUrl();
   const priceUrl = pricingUrl();
-  // Open for people whose job is administration; developers-with-admin open it when needed.
-  const [adminToggled, setAdminToggled] = useState<boolean | null>(null);
-  const adminOpen = adminToggled ?? (!canCode || location.pathname.startsWith('/admin'));
-
   const startSession = () => {
     if (splitModes && workspaceMode === 'local') {
       navigate('/local');
@@ -450,37 +441,6 @@ export function Sidebar({
         {mainNav.map((item) => (
           <NavRow key={item.to} item={item} collapsed={collapsed} onPluginsBlocked={onPluginsBlocked} />
         ))}
-        {adminNav.length > 0 && (
-          <>
-            <button
-              type="button"
-              aria-expanded={adminOpen}
-              onClick={() => setAdminToggled(!adminOpen)}
-              title={collapsed ? t('nav.administration') : undefined}
-              aria-label={t('nav.administration')}
-              className={cn(ROW, ROW_IDLE)}
-            >
-              <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!collapsed && (
-                <>
-                  <span className="flex-1 text-left">{t('nav.administration')}</span>
-                  {adminOpen ? (
-                    <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <ChevronRight className="h-3 w-3" aria-hidden="true" />
-                  )}
-                </>
-              )}
-            </button>
-            {adminOpen && (
-              <div className={cn('space-y-0.5', !collapsed && 'pl-4')}>
-                {adminNav.map((item) => (
-                  <NavRow key={item.to} item={item} collapsed={collapsed} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
       </nav>
 
       <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-2">

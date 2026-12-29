@@ -16,6 +16,7 @@ Everything runs natively on Windows. Python lives in `backend\.venv` and, separa
 | LiteLLM (port 4000) and backend (port 8000) | `.\run.bat` |
 | Backend only | `.\run.bat backend` |
 | Web dev server on port 3000, proxies `/api/v1` to 8000 | `yarn dev` in `frontend/` |
+| Admin site on port 3002, same proxy | `yarn dev` in `admin/` |
 | Desktop app | `npm run build:web`, then `npm start` in `desktop/` |
 
 Start the backend through `run.bat` or `run.py`, not `uvicorn` directly: `run.py` sets the event loop and WebSocket options the Agent SDK needs on Windows. `?mock=1` on a project page replays recorded chats without a model.
@@ -40,6 +41,8 @@ yarn test
 yarn vitest run src/lib/sessionList.test.ts -t "test name"
 yarn build
 ```
+
+`admin/` is a separate project with the same commands.
 
 ### Desktop (in `desktop/`, npm)
 
@@ -70,6 +73,10 @@ Claude CLI → LiteLLM with a per-user virtual key → Anthropic with that user'
 
 `app/core/container.py` is the dependency injection root; tests replace services there (`tests/conftest.py`, `tests/fakes.py`). Code is grouped by domain package, with routers in `app/api/v1/`. Raise `AppError` subclasses, never `HTTPException`. State changes write an audit record. User-supplied paths go through `SandboxPath`, and only `RuntimeProvider` starts processes. Background code opens its own session with `container.database.session()`.
 
+### Admin site
+
+`admin/` is its own Vite project (PM2 `laconic-ai-admin`, port 4515), so the website and the desktop app contain no admin pages. It uses the same API and sign-in; the backend checks permissions. Shared looks and the read-only chat view are copies at the same path as in `frontend/src`.
+
 ### Frontend and desktop shell
 
 The desktop app bundles the built website and serves it from `app://laconic`; the main process forwards `/api` to the chosen server. Browser-only and desktop-only behaviour is separated by `getDesktop()` in `frontend/src/platform/desktop.ts`, whose types must match `desktop/src/preload.ts`. An older installed app can talk to a newer server and the reverse, so keep API changes compatible in both directions.
@@ -83,6 +90,7 @@ UI text goes in `frontend/src/i18n/messages.ts` in all three languages (en, zh-C
 - **Agent SDK version:** `backend/requirements.txt`, `desktop/package.json` with its lock file, and the darwin-x64 pin in `.github/workflows/desktop.yml`. The bundled CLI must know the models offered.
 - **Permission rules:** server rules are in `agent-runtime/policies/command-policy.json` and `app/claude/permissions.py`, local ones in `desktop/src/local/policy.ts`. `frontend/src/features/chat/permissionRules.json` is what `/permissions` shows, and tests on both sides check it against the real rules.
 - **Twin implementations:** `backend/app/claude/task_list.py` and `desktop/src/local/taskList.ts` (task list and answer buttons); `backend/app/claude/fork.py` and `desktop/src/local/forkTranscript.ts`; `backend/app/usage/running_total.py` and `desktop/src/local/turnCost.ts`.
+- **Website and admin copies:** chat display (`src/features/chat/`, `src/stores/sessionEvents.ts`), `src/index.css`, `src/components/ui/` and `src/api/client.ts` exist in both `frontend/` and `admin/`.
 
 ## Names that must stay
 

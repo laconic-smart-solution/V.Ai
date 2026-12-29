@@ -1,16 +1,10 @@
 import {
-  Activity,
   AlertTriangle,
   BarChart3,
   CalendarClock,
-  FileSearch,
   FolderKanban,
-  HardDrive,
   LayoutDashboard,
   Puzzle,
-  Shield,
-  Tag,
-  Users,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -110,17 +104,6 @@ export function AppShell() {
     ] as NavItem[]
   ).filter((item) => !item.permission || can(item.permission));
   const sidebarMain = visibleMain.filter((item) => item.to !== '/workspace');
-  const visibleAdmin = (
-    [
-      { to: '/admin', label: t('nav.overview'), icon: Shield, end: true, permission: 'admin:dashboard' },
-      { to: '/admin/users', label: t('nav.users'), icon: Users, permission: 'users:read' },
-      { to: '/admin/workspaces', label: t('nav.workspaces'), icon: HardDrive, permission: 'workspaces:read_all' },
-      { to: '/admin/usage', label: t('nav.orgUsage'), icon: Activity, permission: 'usage:read_all' },
-      { to: '/admin/plans', label: t('nav.plans'), icon: Tag, permission: 'users:write' },
-      { to: '/admin/audit', label: t('nav.audit'), icon: FileSearch, permission: 'audit:read' },
-    ] as NavItem[]
-  ).filter((item) => !item.permission || can(item.permission));
-
   const handleLogout = useCallback(async () => {
     await logout();
     navigate('/login', { replace: true });
@@ -150,11 +133,8 @@ export function AppShell() {
   }, []);
 
   const paletteNav = useMemo(
-    () => [
-      ...visibleMain.map((n) => ({ to: n.to, label: n.label, icon: n.icon, group: t('shell.groupWorkspace') })),
-      ...visibleAdmin.map((n) => ({ to: n.to, label: n.label, icon: n.icon, group: t('shell.groupAdmin') })),
-    ],
-    [locale, t, visibleMain, visibleAdmin],
+    () => visibleMain.map((n) => ({ to: n.to, label: n.label, icon: n.icon, group: t('shell.groupWorkspace') })),
+    [locale, t, visibleMain],
   );
 
   // The IDE is a full-height work surface; every other page scrolls and gets an entrance animation.
@@ -165,7 +145,6 @@ export function AppShell() {
     <div className="relative flex h-screen w-screen overflow-hidden bg-background text-foreground">
       <Sidebar
         mainNav={sidebarMain}
-        adminNav={visibleAdmin}
         onOpenSearch={() => setPaletteOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenSettings={(page = 'general') => {

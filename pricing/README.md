@@ -3,7 +3,7 @@
 Plans for ctu, an enterprise quotation with one custom line, and credit bought on its own.
 
 The text, plans and prices come from the workspace API (`GET /api/v1/pricing`). Admins edit them in the
-workspace under **Admin > Plans**. Set `VITE_API_BASE_URL` in `.env` (see `.env.example`), and deploy the API
+admin site (`admin/`) under **Plans**. Set `VITE_API_BASE_URL` in `.env` (see `.env.example`), and deploy the API
 before this page, because an older API has no prices to serve.
 
 ```bash

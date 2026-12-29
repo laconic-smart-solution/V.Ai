@@ -3,13 +3,9 @@ import type { components } from './schema';
 export type ApprovalDecision = components['schemas']['ApprovalDecision'];
 export type ApprovalOut = components['schemas']['ApprovalOut'];
 export type ApprovalStatus = components['schemas']['ApprovalStatus'];
-export type AuditLogOut = components['schemas']['AuditLogOut'];
 export type BackupOut = components['schemas']['BackupOut'];
 export type BranchIn = components['schemas']['BranchIn'];
-export type ClaudeEligibilityStatus = components['schemas']['ClaudeEligibilityStatus'];
 export type CommitIn = components['schemas']['CommitIn'];
-export type DepartmentCreate = components['schemas']['DepartmentCreate'];
-export type DepartmentOut = components['schemas']['DepartmentOut'];
 export type DeviceOut = components['schemas']['DeviceOut'];
 export type DeviceRegisterIn = components['schemas']['DeviceRegisterIn'];
 export type DeviceTokenOut = components['schemas']['DeviceTokenOut'];
@@ -34,7 +30,6 @@ export type PullRequestIn = components['schemas']['PullRequestIn'];
 export type PushIn = components['schemas']['PushIn'];
 export type RegisterRequest = components['schemas']['RegisterRequest'];
 export type RepositoryOut = components['schemas']['RepositoryOut'];
-export type RoleName = components['schemas']['RoleName'];
 export type SessionCreate = components['schemas']['SessionCreate'];
 export type SessionEventOut = components['schemas']['SessionEventOut'];
 export type SessionOut = components['schemas']['SessionOut'];
@@ -42,12 +37,6 @@ export type SessionStatus = components['schemas']['SessionStatus'];
 export type SessionUpdate = components['schemas']['SessionUpdate'];
 export type TokenOut = components['schemas']['TokenOut'];
 export type UsageRecordOut = components['schemas']['UsageRecordOut'];
-export type UserCreate = components['schemas']['UserCreate'];
-export type UserOut = components['schemas']['UserOut'];
-/** verification_required: the person must enter an emailed code at their first sign-in. */
-export type UserCreated = UserOut & { verification_required?: boolean };
-export type UserUpdate = components['schemas']['UserUpdate'];
-export type WorkspaceLimitsUpdate = components['schemas']['WorkspaceLimitsUpdate'];
 export type WorkspaceOut = components['schemas']['WorkspaceOut'];
 export type WorkspaceStatusOut = components['schemas']['WorkspaceStatusOut'];
 
@@ -194,56 +183,6 @@ export interface UsageSummaryTyped {
   month_to_date: UsageTotals;
   daily: UsageDailyPoint[];
   cost_note: string;
-}
-
-export interface AdminUsageByUser extends UsageTotals {
-  user_id: string;
-  username: string;
-  display_name: string;
-}
-
-export interface AdminUsageByModel extends UsageTotals {
-  model: string;
-}
-
-export interface AdminUsageResponse {
-  since: string;
-  totals: UsageTotals;
-  by_user: AdminUsageByUser[];
-  by_model: AdminUsageByModel[];
-  daily: UsageDailyPoint[];
-  cost_note: string;
-}
-
-export interface RuntimeWorkerInfo {
-  name: string;
-  status: string;
-  isolation_level: string;
-  last_heartbeat_at: string | null;
-}
-
-export interface AdminDashboardResponse {
-  users: { total: number; active: number };
-  workspaces: Record<string, number>;
-  sessions: Record<string, number>;
-  active_sessions: number;
-  runtime: {
-    running_instances: number;
-    provider: string;
-    isolation_level: string;
-    isolation_required: boolean;
-    workers: RuntimeWorkerInfo[];
-  };
-  usage: {
-    today: UsageTotals;
-    month_to_date: UsageTotals;
-  };
-  gateway: {
-    ok?: boolean;
-    status?: string;
-    detail?: string;
-    [key: string]: unknown;
-  };
 }
 
 export type PermissionCode =

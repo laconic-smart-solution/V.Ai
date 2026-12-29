@@ -87,7 +87,4 @@ export const pricingApi = {
   get() {
     return apiFetch<PricingContent>('/pricing');
   },
-  update<S extends PricingSection>(section: S, content: PricingContent[S]) {
-    return apiFetch<PricingContent>(`/admin/pricing/${section}`, { method: 'PUT', body: content });
-  },
 };

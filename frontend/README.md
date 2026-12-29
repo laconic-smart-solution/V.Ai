@@ -1,6 +1,7 @@
 # ctu — Frontend
 
 React 19 + TypeScript (strict) + Vite single-page application for **ctu**.
+The administration pages are a separate project in `admin/`.
 Builds to static assets (`dist/`) served by Apache in production (no Node server required).
 
 > **Package manager:** Always use **Yarn** (`yarn`, `yarn add`, `yarn dev`, `yarn build`, etc.).
@@ -85,7 +86,6 @@ frontend/
       terminal/                 xterm.js command runner bound to terminal WebSocket
       git/                      Git status, unified diff, branches, commit, push, GitHub PRs
       usage/                    Personal usage budget bar, Recharts chart, history table
-      admin/                    Dashboard, Users & Depts, Workspaces, Org Usage, Audit Log
     test/
       setup.ts                  Vitest + MSW setup
       fixtures/agentSessions/   Recorded agent session JSON fixtures

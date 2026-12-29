@@ -269,11 +269,7 @@ export function LoginPage() {
     setError(null);
     try {
       const me = await login(trimmed, password);
-      const defaultRoute = me.permissions.includes('coding:use')
-        ? '/'
-        : me.permissions.includes('admin:dashboard')
-          ? '/admin'
-          : '/usage';
+      const defaultRoute = me.permissions.includes('coding:use') ? '/' : '/usage';
       navigate(from === '/' ? defaultRoute : from, { replace: true });
     } catch (err) {
       if (err instanceof SsoOtpRequired) {
@@ -299,11 +295,7 @@ export function LoginPage() {
     setError(null);
     try {
       const me = await confirmOtp(otpEmail, code);
-      const defaultRoute = me.permissions.includes('coding:use')
-        ? '/'
-        : me.permissions.includes('admin:dashboard')
-          ? '/admin'
-          : '/usage';
+      const defaultRoute = me.permissions.includes('coding:use') ? '/' : '/usage';
       navigate(from === '/' ? defaultRoute : from, { replace: true });
     } catch (err) {
       const cancelled = err instanceof Error && /cancel/i.test(`${err.name} ${err.message}`);
