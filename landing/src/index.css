@@ -86,6 +86,11 @@
   .burger[data-open='true'] span:first-child { transform: rotate(45deg); }
   .burger[data-open='true'] span:last-child { transform: rotate(-45deg); }
 
+  .select-list { opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity 300ms var(--ease-settle), transform 300ms var(--ease-settle), visibility 0s 300ms; }
+  .select-list[data-open='true'] { opacity: 1; visibility: visible; transform: none; transition: opacity 300ms var(--ease-settle), transform 300ms var(--ease-settle); }
+  .select-caret { transition: transform 300ms var(--ease-settle); }
+  [aria-expanded='true'] > .select-caret { transform: rotate(180deg); }
+
   /* The logo ribbon, larger than the stage, so the demo sits inside the fold. */
   .stage { background: var(--color-tint); }
   .stage-mark { position: absolute; left: 50%; top: 50%; height: 104%; width: auto; max-width: none; transform: translate(-50%, -50%); }
@@ -114,7 +119,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .js .reveal, .menu-item { transform: none; }
+  .js .reveal, .menu-item, .select-list { transform: none; }
   .js .tagline span { opacity: 1; transition: none; }
   .step, .flip, .faq[open] p, .working { animation: none !important; }
 }

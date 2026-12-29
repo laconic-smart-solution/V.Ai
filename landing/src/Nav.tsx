@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Content, type Lang, LANG_LABELS, LANGS, PATHS } from './content'
 import { useCurrentSection } from './hooks'
+import { LanguageSelect } from './LanguageSelect'
 import { DownloadButton, Logo } from './parts'
 
 const SECTIONS = ['rules', 'schedule', 'pricing', 'faq'] as const
-const SHORT: Record<Lang, string> = { en: 'EN', 'zh-CN': '简', 'zh-TW': '繁' }
 
-export function Languages({ lang, label, short = false }: { lang: Lang; label: string; short?: boolean }) {
+export function Languages({ lang, label }: { lang: Lang; label: string }) {
   return (
-    <ul aria-label={label} className={`flex ${short ? 'gap-1' : 'flex-wrap gap-4'}`}>
+    <ul aria-label={label} className="flex flex-wrap gap-4">
       {LANGS.map((l) => (
         <li key={l}>
-          <a href={PATHS[l]} hrefLang={l} lang={l} aria-label={short ? LANG_LABELS[l] : undefined} aria-current={l === lang ? 'page' : undefined}
+          <a href={PATHS[l]} hrefLang={l} lang={l} aria-current={l === lang ? 'page' : undefined}
             className="link caption-1 block rounded-md px-1 py-1 text-muted hover:text-ink aria-[current]:text-ink">
-            {short ? SHORT[l] : LANG_LABELS[l]}
+            {LANG_LABELS[l]}
           </a>
         </li>
       ))}
@@ -73,7 +73,7 @@ export function Nav({ t, lang }: { t: Content; lang: Lang }) {
             </ul>
           </nav>
           <div className="flex items-center gap-2">
-            <div className="hidden lg:block"><Languages short lang={lang} label={t.nav.language} /></div>
+            <div className="hidden lg:block"><LanguageSelect lang={lang} label={t.nav.language} /></div>
             <DownloadButton t={t} small />
             <button ref={toggle} type="button" className="press grid size-10 place-items-center rounded-lg hover:bg-tint lg:hidden"
               aria-expanded={open} aria-controls="menu" aria-label={open ? t.nav.close : t.nav.open} onClick={() => setOpen(!open)}>
