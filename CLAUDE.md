@@ -51,7 +51,7 @@ node --test test/urls.test.cjs
 
 `npm test` compiles first. The tests load `dist/`, so run `npm run build` before running a single file. `test:smoke` starts the real app and uses `frontend/dist`, so build the frontend first.
 
-`pricing/`, `downloads/`, `installation-guide/` and `api-docs/` are independent sites with their own `package.json`.
+`pricing/`, `downloads/`, `installation-guide/`, `api-docs/` and `landing/` (marketing page) are independent sites with their own `package.json`.
 
 ## Architecture
 
