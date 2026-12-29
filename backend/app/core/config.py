@@ -112,8 +112,6 @@ class Settings(BaseSettings):
     # --- LiteLLM gateway ---------------------------------------------------------
     litellm_base_url: str = "http://127.0.0.1:4000"
     litellm_master_key: SecretStr | None = None
-    litellm_default_user_budget_usd: float = 50.0
-    litellm_budget_duration: str = "30d"
     litellm_rpm_limit: int = 60
     litellm_tpm_limit: int = 400_000
     litellm_timeout_seconds: float = 15.0
@@ -129,10 +127,6 @@ class Settings(BaseSettings):
     terminal_timeout_seconds: int = 300
     terminal_max_output_bytes: int = 1024 * 1024
     terminal_max_processes_per_user: int = 2
-
-    # --- usage / budgets --------------------------------------------------------------
-    default_monthly_budget_usd: float = 50.0
-    budget_alert_thresholds: list[float] = Field(default_factory=lambda: [0.8, 1.0])
 
     # --- rate limiting ------------------------------------------------------------------
     rate_limit_per_minute: int = 240

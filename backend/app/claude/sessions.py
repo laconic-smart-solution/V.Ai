@@ -21,7 +21,7 @@ from app.claude.fork import copied_events, find_message, fork_point, fork_transc
 from app.claude.permissions import ClaudePermissionService
 from app.claude.runtime import ClaudeRuntimeService
 from app.core.config import Settings
-from app.core.errors import ConflictError, NotFoundError, QuotaExceededError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.models import ApprovalRequest, CodingSession, Project, SessionEvent, User, Workspace
 from app.models.enums import ACTIVE_SESSION_STATUSES, ApprovalStatus, SessionLocation, SessionStatus
 from app.runtime.provider import RuntimeProvider
@@ -400,9 +400,6 @@ class ClaudeAgentService:
         if session.status == SessionStatus.WAITING_FOR_APPROVAL:
             raise ConflictError("Session is waiting for an approval decision", code="APPROVAL_PENDING")
         await ensure_credit(self.db, user.id)
-        budget = await UsageService(self.db, self.settings).budget_status(user)
-        if budget["exceeded"]:
-            raise QuotaExceededError("Monthly AI budget exhausted", code="BUDGET_EXCEEDED", details=budget)
         self.runtime.ensure_execution_allowed()
         await self.runtime_service.check_user_capacity(user.id, session.id)
         command_id = uuid.uuid4()

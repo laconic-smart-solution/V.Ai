@@ -104,7 +104,6 @@ All settings are in `backend/app/core/config.py` and documented in `.env.example
 | `CLAUDE_DEFAULT_MODEL`, `CLAUDE_ALLOWED_MODELS` | sonnet / sonnet, opus, haiku | Must match `litellm\config.yaml` model names |
 | `CLAUDE_MAX_SESSIONS_PER_USER` | 3 | Concurrent active sessions per developer |
 | `CLAUDE_MAX_CONCURRENT_RUNNERS` | 40 | Per API process |
-| `DEFAULT_MONTHLY_BUDGET_USD` | 50 | Per-user budget unless set on the user |
 | `LITELLM_RPM_LIMIT`, `LITELLM_TPM_LIMIT` | 60, 400000 | Per virtual key |
 
 ## Backups

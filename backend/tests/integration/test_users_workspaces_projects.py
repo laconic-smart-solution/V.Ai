@@ -46,7 +46,7 @@ async def test_dev_token_login_and_me(client, api):
     data = me.json()
     assert (
         data["username"] == "alice"
-        and data["roles"] == ["DEVELOPER"]
+        and data["roles"] == ["USER"]
         and data["permissions"] == ["coding:use", "local:sessions"]
     )
     unknown = await client.post("/auth/dev-token", json={**login, "username": "nobody"})
@@ -175,7 +175,7 @@ async def test_user_creation_provisions_workspace(client, api, container):
     assert r.status_code == 201
     r = await client.post("/users", headers=admin["headers"], json={
         "employee_id": "E100", "username": "bob", "email": "Bob@Example.com", "display_name": "Bob",
-        "department_code": "ENG", "roles": ["DEVELOPER"]})
+        "department_code": "ENG", "roles": ["USER"]})
     assert r.status_code == 201, r.text
     bob = r.json()
     assert bob["email"] == "bob@example.com" and bob["department"]["code"] == "ENG"
@@ -285,7 +285,7 @@ async def test_developer_self_registration_and_admin_approval(client, api):
     )
     assert bad.status_code == 422
 
-    # Valid developer registration creates DEVELOPER with claude_access_eligible=PENDING
+    # Valid developer registration creates USER with claude_access_eligible=PENDING
     r = await client.post(
         "/auth/register",
         json={
@@ -299,7 +299,7 @@ async def test_developer_self_registration_and_admin_approval(client, api):
     token = r.json()["access_token"]
     me = (await client.get("/users/me", headers={"Authorization": f"Bearer {token}"})).json()
     assert me["username"] == "newdev"
-    assert me["roles"] == ["DEVELOPER"]
+    assert me["roles"] == ["USER"]
     assert me["claude_access_eligible"] == "PENDING"
     assert me["is_active"] is True
 

@@ -57,7 +57,7 @@ frame with `code` and `message`.
 | `{"type":"ping"}` | `{"type":"ws.pong","data":{}}` |
 
 Errors in handling a frame produce `{"type":"ws.error","data":{"code","message","details"}}` and
-the connection stays open (`CREDIT_EXHAUSTED`, `BUDGET_EXCEEDED`, `APPROVAL_PENDING`, `SESSION_STOPPED`, `BAD_FRAME`,
+the connection stays open (`CREDIT_EXHAUSTED`, `APPROVAL_PENDING`, `SESSION_STOPPED`, `BAD_FRAME`,
 `RATE_LIMITED`, …). Everything is also available over REST, so a UI may use REST for commands and
 the WebSocket only for events.
 
@@ -85,7 +85,7 @@ reconnect simply drop partial text and render the persisted message.
 |---|---|---|
 | `user_message` | `content`, `command_id` | Show the prompt (also echoes prompts sent from another tab) |
 | `session_status` | `status`, `previous`?, `resumed`?, `reason`? | Status badge. Values: `CREATED`, `INITIALIZING`, `RUNNING`, `WAITING_FOR_APPROVAL`, `COMPLETED`, `FAILED`, `STOPPED` |
-| `system` | `subtype`: `init` (`model`, `tools`, `permission_mode`), `status`, `budget_alert` (`threshold`, `message`), … | Mostly informational |
+| `system` | `subtype`: `init` (`model`, `tools`, `permission_mode`), `status`, `budget_alert` (only in older chats), … | Mostly informational |
 | `text_delta` | `text`, `index`, `parent_tool_use_id` | Append to the in-progress assistant bubble |
 | `assistant_message` | `content`, `message_id`, `model`, `parent_tool_use_id` | Final assistant text (replace the streamed bubble) |
 | `thinking` | `text` | Optional collapsible "thinking" |
@@ -97,7 +97,7 @@ reconnect simply drop partial text and render the persisted message.
 | `file_changed` | `path` (project-relative), `tool`, `change`: `created`/`modified` | Refresh the file tree / open editor tab |
 | `usage` | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `estimated_cost_usd`, `cost_source`, `models` | Update usage counters (cost is an estimate) |
 | `session_completed` | `subtype`, `is_error`, `num_turns`, `duration_ms`, `stop_reason`, `result`, `estimated_cost_usd`, `permission_denials`, `errors`? | End of a turn |
-| `error` | `code` (`RUNTIME_ERROR`, `ASSISTANT_ERROR`, `BUDGET_ALERT`, …), `message` | Error banner |
+| `error` | `code` (`RUNTIME_ERROR`, `ASSISTANT_ERROR`, `BUDGET_ALERT` (only in older chats), …), `message` | Error banner |
 
 `parent_tool_use_id` is set for output of sub-agents (`Task` tool); nest it under that tool card.
 
@@ -165,7 +165,7 @@ With the backend running in dev mode:
 # Create users from the server console (the API's POST /users needs an existing SUPER_ADMIN)
 cd backend
 .venv\Scripts\python -m app.cli create-user --username admin --email admin@example.com --role SUPER_ADMIN
-.venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role DEVELOPER
+.venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role USER
 ```
 
 Then set a password (`python -m app.cli set-password --username alice`) and sign in. Until an admin

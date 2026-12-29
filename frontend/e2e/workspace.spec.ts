@@ -18,7 +18,7 @@ test.describe('ctu E2E', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    // 1. Login as alice (DEVELOPER) and verify admin pages are hidden
+    // 1. Login as alice (USER) and verify admin pages are hidden
     await loginAs(page, 'alice');
     await expect(page.getByRole('heading', { name: 'How can I help you today?', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Audit Log' })).toHaveCount(0);

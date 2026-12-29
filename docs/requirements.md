@@ -13,7 +13,7 @@ brief): frontend, SSO, WSL, Docker, Nginx, Keycloak.
 | # | Requirement | Status | Where / notes |
 |---|---|---|---|
 | F1 | Users with employee id, username, email, department, active flag | Done | `users`, `/users`, `/departments`, `app.cli` |
-| F2 | Roles SUPER_ADMIN, INFRA_ADMIN, DEVELOPER, AUDITOR with permissions | Done | `roles`, `ROLE_PERMISSIONS`, `require()` |
+| F2 | Roles SUPER_ADMIN, INFRA_ADMIN, USER, AUDITOR with permissions | Done | `roles`, `ROLE_PERMISSIONS`, `require()` |
 | F3 | One personal workspace per developer, created automatically | Done | `workspaces.owner_id` unique; created with the user |
 | F4 | Workspace lifecycle, quotas, CPU/memory limits | Partial | Start/stop/status; quota enforced for Files API writes only; CPU/memory limits applied to terminal commands only |
 | F5 | Workspace backup and restore | Done | Zip backups (user and admin), safe restore |
@@ -23,12 +23,12 @@ brief): frontend, SSO, WSL, Docker, Nginx, Keycloak.
 | F9 | Tool permission approvals | Done | Hook + `can_use_tool`, approval requests, timeout; destructive commands always ask |
 | F10 | Interrupt, stop, resume | Done | Resume from the Claude Code transcript (verified in e2e with the real CLI) |
 | F11 | Permission modes | Done | `default`, `acceptEdits`, `plan`; `bypassPermissions` refused |
-| F12 | LiteLLM gateway with per-user keys, budgets, rate limits | Done | Verified against a running LiteLLM (live test) |
+| F12 | LiteLLM gateway with per-user keys, rate limits | Done | Verified against a running LiteLLM (live test) |
 | F13 | File browser/editor operations | Done | Tree, read/write with ETag, create, rename, delete, upload, download, search |
 | F14 | Terminal | Partial | Command runner (one command at a time, allowlisted programs, no shell features); not an interactive PTY |
 | F15 | Git operations | Done | init, status, diff, branches, commit, push |
 | F16 | GitHub App integration (installations, repos, clone, push, PRs) | Partial | Implemented; tested only against a mocked GitHub API, not a real GitHub App |
-| F17 | Usage tracking and budgets | Partial | Tokens per model from Claude Code results; cost is Claude Code's **estimate**; no reconciliation with LiteLLM spend or invoices yet |
+| F17 | Usage tracking and credit | Partial | Tokens per model from Claude Code results; cost is Claude Code's **estimate**; no reconciliation with LiteLLM spend or invoices yet |
 | F18 | Admin dashboard, usage reports, audit log viewer | Done | `/admin/*` |
 | F19 | Audit logging of security-relevant actions | Done | See security.md for the action list |
 | F20 | Health/readiness | Done | `/health/live`, `/health/ready` |

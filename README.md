@@ -2,7 +2,7 @@
 
 Internal AI coding platform backend. Each developer gets a personal workspace with projects and
 coding sessions driven by the **official Claude Code runtime** (through the Claude Agent SDK).
-All model traffic goes through a **LiteLLM** gateway with per-developer keys, budgets and rate
+All model traffic goes through a **LiteLLM** gateway with per-user keys and rate
 limits. Built for **native Windows** with the existing PostgreSQL, Redis/Memurai, Python, Git and Apache.
 
 > The frontend and SSO are not part of this phase. The local runtime does **not** isolate developers
@@ -69,7 +69,7 @@ cd backend
 cd ..
 ```
 
-It must run inside `backend\`. Add developers the same way with `--role DEVELOPER` (or later through
+It must run inside `backend\`. Add people the same way with `--role USER` (or later through
 the API); `.venv\Scripts\python -m app.cli list-users` shows who exists.
 
 **Step 5: start**

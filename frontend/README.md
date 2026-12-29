@@ -13,7 +13,7 @@ Builds to static assets (`dist/`) served by Apache in production (no Node server
   ```powershell
   cd backend
   .venv\Scripts\python -m app.cli create-user --username admin --email admin@example.com --role SUPER_ADMIN
-  .venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role DEVELOPER
+  .venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role USER
   .venv\Scripts\python -m app.cli create-user --username audrey --email audrey@example.com --role AUDITOR
   ```
 

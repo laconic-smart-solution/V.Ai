@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Connection, insert, select, text
+from sqlalchemy import Connection, delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.billing.pricing import rename_brand, seed_pricing
 from app.core.config import Settings
-from app.models import Base, Role
+from app.models import Base, Role, UserRole
 from app.models.enums import ROLE_PERMISSIONS, RoleName
 
-ALEMBIC_HEAD = "d5a91c7e4f20"
+ALEMBIC_HEAD = "f7c24b9e6d13"
 
 _ROLE_DESCRIPTIONS = {
     RoleName.SUPER_ADMIN: "Full administrative access",
     RoleName.INFRA_ADMIN: "Manage workspaces, runtimes and usage",
-    RoleName.DEVELOPER: "Use personal workspace, projects and coding sessions",
+    RoleName.USER: "Use personal workspace, projects and coding sessions",
     RoleName.AUDITOR: "Read-only access to users, usage and audit logs",
 }
 
@@ -45,6 +45,31 @@ def seed_roles(connection: Connection) -> list[str]:
     return [role.value for role in missing]
 
 
+def rename_developer_role(connection: Connection) -> None:
+    """Turn the old DEVELOPER role into USER, also where someone already added a USER role by hand.
+
+    Runs before ``seed_roles``, which would otherwise add an empty USER role next to DEVELOPER.
+    """
+    roles, members = Role.__table__, UserRole.__table__
+    found = {row.name: row for row in connection.execute(
+        select(roles.c.id, roles.c.name, roles.c.permissions).where(roles.c.name.in_(("DEVELOPER", "USER")))).all()}
+    old, new = found.get("DEVELOPER"), found.get("USER")
+    if old is not None and new is None:
+        connection.execute(update(roles).where(roles.c.id == old.id).values(name=RoleName.USER.value))
+        return
+    if new is None:
+        return
+    needed = [p.value for p in ROLE_PERMISSIONS[RoleName.USER]]
+    permissions = list(dict.fromkeys([*(new.permissions or []), *needed]))
+    if permissions != list(new.permissions or []):
+        connection.execute(update(roles).where(roles.c.id == new.id).values(permissions=permissions))
+    if old is not None:
+        has_new = select(members.c.user_id).where(members.c.role_id == new.id)
+        connection.execute(delete(members).where(members.c.role_id == old.id, members.c.user_id.in_(has_new)))
+        connection.execute(update(members).where(members.c.role_id == old.id).values(role_id=new.id))
+        connection.execute(delete(roles).where(roles.c.id == old.id))
+
+
 def oracle_revision(connection) -> str | None:
     """Current stamped revision, or None when Oracle has no version table yet."""
     if not connection.execute(_VERSION_TABLE).scalar_one():
@@ -65,6 +90,7 @@ def apply_oracle_schema(connection) -> bool:
         seed_roles(connection)
         return True
     Base.metadata.create_all(connection)
+    rename_developer_role(connection)
     seed_roles(connection)
     # create_all only handles missing tables, not new columns on existing ones.
     if connection.execute(text(

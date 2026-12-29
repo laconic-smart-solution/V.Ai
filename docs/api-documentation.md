@@ -42,7 +42,7 @@ Every error has the same shape and an `X-Request-ID` response header:
 | 409 | `CONFLICT`, `ETAG_MISMATCH`, `NOT_RESUMABLE`, `SESSION_STOPPED`, `APPROVAL_PENDING`, `GIT_ERROR`, `NOT_A_REPOSITORY` |
 | 422 | `VALIDATION_FAILED` (`details` lists field errors), `BINARY_FILE` |
 | 402 | `CREDIT_EXHAUSTED` |
-| 429 | `RATE_LIMITED`, `QUOTA_EXCEEDED`, `BUDGET_EXCEEDED` |
+| 429 | `RATE_LIMITED`, `QUOTA_EXCEEDED` |
 | 503 | `SERVICE_UNAVAILABLE`, `RUNTIME_BUSY`, `RUNTIME_ISOLATION_REQUIRED`, `GATEWAY_UNAVAILABLE`, `GATEWAY_NOT_CONFIGURED`, `GATEWAY_ERROR`, `GITHUB_NOT_CONFIGURED`, `GITHUB_UNAVAILABLE`, `GITHUB_ERROR`, `GIT_TIMEOUT` |
 
 List endpoints return `{"items": [...], "total": N}` and accept `limit`/`offset` where documented.
@@ -73,9 +73,9 @@ permission names from [security.md](security.md).
 |---|---|---|---|
 | GET / PATCH | `/users/me` | auth | Own profile (display name, profile JSON) |
 | GET | `/users?search&department&active&limit&offset` | `users:read` | List users |
-| POST | `/users` | `users:write` | Create a user with roles; also provisions their workspace |
+| POST | `/users` | `users:write` | Create a user with roles and a workspace. With `AUTH_MODE=sso`, `password` also creates the sign-in account at the authorize server; `credit_amount` is their starting credit |
 | GET | `/users/{id}` | `users:read` (or self) | User details |
-| PATCH | `/users/{id}` | `users:write` | Update profile, department, roles, active flag, monthly budget |
+| PATCH | `/users/{id}` | `users:write` | Update profile, department, roles, active flag |
 | GET / POST | `/departments` | auth / `users:write` | List / create departments |
 
 ### Workspace (always the caller's own)
@@ -152,7 +152,7 @@ GitHub endpoints return `GITHUB_NOT_CONFIGURED` until `GITHUB_APP_ID` and
 | GET | `/pricing` | public | Text, plans and prices of the pricing page |
 | PUT | `/admin/pricing/{page\|plans\|enterprise\|credit}` | `users:write` | Replace one section of the pricing page. Plan prices and credit limits are also what checkout uses |
 | GET | `/usage/credit` | auth | Credit balance (top-ups minus usage since the first top-up) and whether it has run out |
-| GET | `/usage/me` | auth | Today / month-to-date tokens and estimated cost, budget status |
+| GET | `/usage/me` | auth | Today / month-to-date tokens and estimated cost, credit balance |
 | GET | `/usage/history?since&until&session_id&limit&offset` | auth | Own usage records |
 
 ### Administration

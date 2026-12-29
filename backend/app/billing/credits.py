@@ -1,4 +1,4 @@
-"""Credits in USD: received top-ups minus usage since the first one, independent of monthly limits.
+"""Credits in USD: received top-ups minus usage since the first one. Chatting needs a balance above zero.
 
 A top-up in another currency counts for what it was worth in USD when it was made.
 """
@@ -23,8 +23,7 @@ from app.models import BillingPayment, UsageRecord, User
 @dataclass(frozen=True)
 class CreditStatus:
     balance: Decimal
-    # Only accounts that have topped up are limited by credit. Everyone else
-    # stays on the monthly budget alone.
+    # Also true for someone who has never topped up.
     exhausted: bool
 
 
@@ -35,7 +34,10 @@ async def pricing_currency(db: AsyncSession) -> str:
 
 async def credit_status(db: AsyncSession, user_id: uuid.UUID) -> CreditStatus:
     total, first = (await db.execute(
-        select(func.sum(func.coalesce(BillingPayment.amount_usd, BillingPayment.amount)), func.min(BillingPayment.received_at)).where(
+        select(
+            func.sum(func.coalesce(BillingPayment.amount_usd, BillingPayment.amount)),
+            func.min(func.coalesce(BillingPayment.received_at, BillingPayment.created_at)),
+        ).where(
             BillingPayment.user_id == user_id,
             BillingPayment.kind.in_(("manual_topup", "credit")),
             BillingPayment.status == "RECEIVED",
@@ -44,7 +46,7 @@ async def credit_status(db: AsyncSession, user_id: uuid.UUID) -> CreditStatus:
         )
     )).one()
     if first is None:
-        return CreditStatus(Decimal(total or 0).quantize(Decimal("0.01")), exhausted=False)
+        return CreditStatus(Decimal("0.00"), exhausted=True)
     if first.tzinfo is None:
         first = first.replace(tzinfo=UTC)
     used = await db.scalar(select(func.sum(UsageRecord.estimated_cost_usd)).where(
@@ -63,7 +65,7 @@ async def ensure_credit(db: AsyncSession, user_id: uuid.UUID) -> None:
     credit = await credit_status(db, user_id)
     if credit.exhausted:
         raise InsufficientCreditError(
-            "Your credit has run out. Please top up to continue.",
+            "You have no credit left. Please top up to continue.",
             details={"credit_balance_usd": str(credit.balance)},
         )
 

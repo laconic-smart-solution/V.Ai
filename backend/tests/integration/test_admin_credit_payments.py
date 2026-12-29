@@ -12,7 +12,7 @@ pytestmark = pytest.mark.integration
 
 async def test_admin_sees_a_paid_credit_top_up_and_confirms_it(client, api, container):
     admin = await api.create_user("payadmin", roles=["SUPER_ADMIN"])
-    owner = await api.create_user("payowner")
+    owner = await api.create_user("payowner", credit=None)
     async with container.database.session() as db:
         db.add(
             BillingPayment(

@@ -173,9 +173,6 @@ export function DashboardPage() {
       ? Math.min(100, (ws.storage_used_bytes / ws.storage_quota_bytes) * 100)
       : 0;
 
-  const budget = usageQuery.data?.budget;
-  const budgetPct = budget ? Math.min(100, budget.used_ratio * 100) : 0;
-
   return (
     <div className="mx-auto max-w-[1440px] space-y-6 p-6 lg:p-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -251,7 +248,11 @@ export function DashboardPage() {
           label={t('home.month')}
           value={Number(usageQuery.data?.month_to_date.estimated_cost_usd ?? 0)}
           format={(n) => money.balance(n)}
-          sub={budget ? t('home.budgetOf', { pct: (budget.used_ratio * 100).toFixed(1) }) : t('home.loading')}
+          sub={
+            usageQuery.data
+              ? t('home.creditLeft', { amount: money.balance(usageQuery.data.credit_balance_usd) })
+              : t('home.loading')
+          }
         />
         <StatTile
           icon={HardDrive}
@@ -375,30 +376,9 @@ export function DashboardPage() {
               <ErrorState error={usageQuery.error} onRetry={() => void usageQuery.refetch()} />
             ) : usageQuery.data ? (
               <>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Monthly budget (estimated)</span>
-                    <span className="font-medium">
-                      {money.cost(usageQuery.data.budget.month_to_date_estimated_usd)} /{' '}
-                      {money.balance(usageQuery.data.budget.monthly_budget_usd)} (
-                      {(usageQuery.data.budget.used_ratio * 100).toFixed(1)}%)
-                    </span>
-                  </div>
-                  <Progress
-                    value={budgetPct}
-                    indicatorClassName={
-                      usageQuery.data.budget.exceeded
-                        ? 'bg-destructive'
-                        : budgetPct > 80
-                          ? 'bg-amber-500'
-                          : undefined
-                    }
-                  />
-                  {usageQuery.data.budget.exceeded && (
-                    <p className="text-xs font-medium text-destructive">
-                      Monthly budget limit reached. New agent turns will be blocked.
-                    </p>
-                  )}
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">{t('home.credit')}</span>
+                  <span className="font-medium">{money.balance(usageQuery.data.credit_balance_usd)}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">

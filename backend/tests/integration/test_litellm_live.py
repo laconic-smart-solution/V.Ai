@@ -1,6 +1,6 @@
 """Against the *running* LiteLLM gateway (scripts/start-litellm.ps1), skipped when it is not reachable.
 
-* Virtual key issuance with budget/rate limits through the real admin API.
+* Virtual key issuance with rate limits through the real admin API.
 * Unauthorized keys are rejected by the gateway.
 * ``LACONIC_LIVE_TESTS=1`` additionally sends one real, minimal Claude request
   through the gateway (needs ANTHROPIC_API_KEY configured for LiteLLM).
@@ -50,7 +50,7 @@ async def test_virtual_key_issued_and_enforced(live_gateway, container, api):
     async with httpx.AsyncClient(base_url=settings.litellm_base_url, timeout=30) as c:
         info = (await c.get("/key/info", params={"key": cred.token}, headers=master)).json()["info"]
         assert info["user_id"] == u["id"]
-        assert info["max_budget"] == settings.litellm_default_user_budget_usd
+        assert info["max_budget"] is None
         assert info["rpm_limit"] == settings.litellm_rpm_limit
         assert "claude-sonnet-5-6" in info["models"]
         # A forged key is rejected before any provider call.

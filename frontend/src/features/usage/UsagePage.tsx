@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Coins, Info } from 'lucide-react';
+import { BarChart3, Info } from 'lucide-react';
 import { useState } from 'react';
 import { usageApi } from '@/api/endpoints';
 import { useI18n } from '@/i18n';
@@ -13,7 +13,6 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
 import { SelectNative } from '@/components/ui/select-native';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import { useMoney } from '@/lib/money';
@@ -106,8 +105,6 @@ export function UsagePage() {
     usd: Number.parseFloat(d.estimated_cost_usd) || 0,
   }));
 
-  const budgetPct = data ? Math.min(100, data.budget.used_ratio * 100) : 0;
-
   return (
     <div className="mx-auto max-w-[1440px] space-y-6 p-6 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,7 +130,7 @@ export function UsagePage() {
         <ErrorState error={summaryQuery.error} onRetry={() => void summaryQuery.refetch()} />
       ) : data ? (
         <>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Credit balance</CardDescription>
@@ -168,36 +165,6 @@ export function UsagePage() {
               <CardContent className="text-xs text-muted-foreground">
                 {formatNumber(data.month_to_date.input_tokens + data.month_to_date.output_tokens)}{' '}
                 tokens · {data.month_to_date.api_requests} API requests
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center gap-1.5">
-                  <Coins className="h-3.5 w-3.5" />
-                  Monthly Budget (Estimated)
-                </CardDescription>
-                <CardTitle className="text-2xl">
-                  {money.balance(data.budget.monthly_budget_usd)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <Progress
-                  value={budgetPct}
-                  indicatorClassName={
-                    data.budget.exceeded
-                      ? 'bg-destructive'
-                      : budgetPct > 80
-                        ? 'bg-amber-500'
-                        : undefined
-                  }
-                />
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{(data.budget.used_ratio * 100).toFixed(1)}% used</span>
-                  {data.budget.exceeded && (
-                    <span className="font-semibold text-destructive">Exceeded</span>
-                  )}
-                </div>
               </CardContent>
             </Card>
           </div>

@@ -74,6 +74,19 @@ class AuthorizeServerClient:
         )
         return self._account(response, fallback_email=email)
 
+    async def register(self, *, username: str, email: str, password: str, display_name: str) -> AuthorizeAccount:
+        """Sign up a person by the name they show, which the authorize server wants in two parts."""
+        if len(username) < 3:
+            raise ValidationFailedError("Username must be at least 3 characters.")
+        names = display_name.split(None, 1)
+        return await self.sign_up(
+            username=username,
+            email=email,
+            password=password,
+            first_name=names[0] if names else username,
+            last_name=names[1] if len(names) > 1 else "-",
+        )
+
     async def verify_otp(self, email: str, otp: str) -> AuthorizeAccount:
         response = await self._send(
             "POST",

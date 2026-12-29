@@ -309,8 +309,6 @@ class AgentRunner:
                 sdk_session_id=result.session_id,
                 error_message=(result.subtype if failed else None),
             ))
-            user = await db.get(User, ctx["user_id"])
-            crossed = await usage.check_alerts(user) if user else []
         await self._emit(EventType.USAGE, {
             "input_tokens": in_tokens, "output_tokens": out_tokens,
             "cache_read_tokens": sum(r["cache_read_tokens"] for r in rows),
@@ -318,10 +316,6 @@ class AgentRunner:
             "estimated_cost_usd": str(cost), "cost_source": CostSource.CLAUDE_CODE_ESTIMATE.value, **TURN,
             "models": [r["model"] for r in rows],
         })
-        for threshold in crossed:
-            await self._emit(EventType.ERROR if threshold >= 1 else EventType.SYSTEM,
-                             {"code": "BUDGET_ALERT", "subtype": "budget_alert", "threshold": threshold,
-                              "message": f"Monthly AI budget {int(threshold * 100)}% used"})
         await self._set_status(status, **({"ended_at": datetime.now(UTC)} if status == SessionStatus.STOPPED else {}))
 
     # ---------------------------------------------------------------- commands

@@ -134,7 +134,7 @@ a crash.
   project directory or reach the network.
 * Job Object limits apply to terminal commands, not to the Claude Code CLI process tree.
 * The agent's process can read its own environment, including the user's LiteLLM virtual key
-  (that key is per-user, budget- and rate-limited, and revocable; the provider key is never
+  (that key is per-user, rate-limited, and revocable; the provider key is never
   present). The command policy denies the obvious ways to print it.
 
 For this reason `RUNTIME_REQUIRE_ISOLATION=true` is mandatory in production, and with it the

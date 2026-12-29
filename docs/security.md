@@ -32,7 +32,7 @@ Inactive users are rejected on every request. Each user has a request rate limit
 
 Roles are rows in `roles` with a permission list; users can have several roles.
 
-| Permission | SUPER_ADMIN | INFRA_ADMIN | DEVELOPER | AUDITOR |
+| Permission | SUPER_ADMIN | INFRA_ADMIN | USER | AUDITOR |
 |---|:-:|:-:|:-:|:-:|
 | `coding:use` — own workspace, projects, files, sessions, terminal, git | ✓ | ✓ | ✓ | |
 | `users:read` — list/view users | ✓ | ✓ | | ✓ |
@@ -82,14 +82,14 @@ Git runs with `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL` pointing at an empty 
 ## LiteLLM gateway controls
 
 Every developer gets their own virtual key (`/key/generate`) with `user_id`, allowed models
-(`CLAUDE_ALLOWED_MODELS`), max budget (the user's monthly budget or
-`LITELLM_DEFAULT_USER_BUDGET_USD`), budget duration, RPM and TPM limits. LiteLLM enforces these on
-every model call. The live integration test verifies budget and RPM metadata, and that forged keys
+(`CLAUDE_ALLOWED_MODELS`), RPM and TPM limits. There is no monthly budget. LiteLLM enforces these on
+every model call. The live integration test verifies the RPM metadata, and that forged keys
 and disallowed models are rejected. If LiteLLM is unreachable, agent turns fail; there is **no
 fallback to calling Anthropic directly**.
 
-Budget checks in the backend (monthly usage from `usage_records` vs. budget) refuse new prompts when
-the budget is exhausted and emit alerts at the thresholds in `BUDGET_ALERT_THRESHOLDS`.
+Credit limits spending: received top-ups minus usage since the first one (`billing/credits.py`). Without a
+balance above zero, new prompts and proxied model calls are refused with `CREDIT_EXHAUSTED`. This holds for
+everyone, administrators and people who never topped up included.
 
 ## Claude Code permissions
 
@@ -110,12 +110,12 @@ files with the same checks (no zip-slip).
 
 ## Audit log
 
-Recorded actions include: `auth.login`, `auth.logout`, `user.create`, `user.update`, `user.activate`, `user.deactivate`,
+Recorded actions include: `auth.login`, `auth.logout`, `user.create`, `user.sso_account_create`, `user.update`, `user.activate`, `user.deactivate`,
 `user.profile_update`, `department.create`, `workspace.create|start|stop|update_limits|backup|restore`,
 `project.create|update|delete`, `file.write|create|upload|mkdir|rename|delete`,
 `session.create|message|stop|resume`, `permission.approve|deny`, `terminal.exec`,
 `git.init|branch.create|commit|push`, `github.installation.register|repository.link|clone|pull_request.create`,
-`usage.budget_alert`.
+`billing.manual_topup`.
 
 Each entry stores actor, action, resource, status, IP address, user agent, request id and a
 `details` object passed through `redact()` (sensitive keys and token-shaped values replaced by

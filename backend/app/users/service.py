@@ -5,17 +5,21 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import RequestContext, record_audit
+from app.billing.catalog import credit_charge
+from app.billing.credits import ToUsd, manual_topup, pricing_currency
 from app.core.errors import AuthenticationError, ConflictError, NotFoundError, ValidationFailedError
 from app.models import Department, DeviceToken, Role, User, UserRole
 from app.models.enums import ClaudeEligibilityStatus, RoleName
-from app.schemas.users import DepartmentCreate, UserCreate, UserUpdate
+from app.schemas.users import AdminUserCreate, DepartmentCreate, UserCreate, UserUpdate
 from app.security.auth import Identity
+from app.security.authorize_server import AuthorizeAccount, AuthorizeServerClient
 from app.security.passwords import hash_password
 from app.workspaces.service import WorkspaceService
 
@@ -90,10 +94,14 @@ class UserService:
             raise ValidationFailedError(f"Unknown department '{code}'")
         return dep.id
 
-    async def _set_roles(self, user: User, roles: list[RoleName], actor_id: uuid.UUID | None) -> None:
-        role_rows = (await self.db.scalars(select(Role).where(Role.name.in_([r.value for r in roles])))).all()
-        if len(role_rows) != len(set(roles)):
+    async def _role_rows(self, roles: list[RoleName]) -> list[Role]:
+        rows = (await self.db.scalars(select(Role).where(Role.name.in_([r.value for r in roles])))).all()
+        if len(rows) != len(set(roles)):
             raise ValidationFailedError("Unknown role")
+        return list(rows)
+
+    async def _set_roles(self, user: User, roles: list[RoleName], actor_id: uuid.UUID | None) -> None:
+        role_rows = await self._role_rows(roles)
         await self.db.execute(delete(UserRole).where(UserRole.user_id == user.id))
         for role in role_rows:
             self.db.add(UserRole(user_id=user.id, role_id=role.id, assigned_by=actor_id))
@@ -108,7 +116,6 @@ class UserService:
             email=str(data.email).lower(),
             display_name=data.display_name,
             department_id=await self._department(data.department_code),
-            monthly_budget_usd=data.monthly_budget_usd,
             external_subject=data.external_subject,
             claude_access_eligible=data.claude_access_eligible.value,
             claude_eligibility_note=data.claude_eligibility_note,
@@ -127,6 +134,65 @@ class UserService:
                                     "workspace_id": str(workspace.id)}, context=ctx)
         await self.db.refresh(user, attribute_names=["department", "roles"])
         return user
+
+    async def _check_can_create(self, data: UserCreate) -> None:
+        taken = (await self.db.scalars(select(User).where(or_(
+            User.employee_id == data.employee_id, User.username == data.username,
+            func.lower(User.email) == str(data.email).lower())))).first()
+        if taken is not None:
+            raise ConflictError("A user with this employee id, username or email already exists")
+        await self._department(data.department_code)
+        await self._role_rows(data.roles)
+
+    async def create_with_sign_in(
+        self, data: AdminUserCreate, *, authorize: AuthorizeServerClient | None, to_usd: ToUsd,
+        actor_id: uuid.UUID, ctx: RequestContext | None = None,
+    ) -> tuple[User, bool]:
+        """Create a user with their sign-in account and starting credit.
+
+        Returns the user and whether they still have to enter an emailed code. An account at the
+        authorize server cannot be taken back, so everything that can be refused is checked first.
+        """
+        amount = data.credit_amount or None
+        credit_usd = Decimal(0)
+        if amount is not None:
+            currency = await pricing_currency(self.db)
+            try:
+                credit_charge(amount, currency)
+            except ValueError as exc:
+                raise ValidationFailedError(str(exc)) from exc
+            credit_usd = await to_usd(amount, currency)
+        account: AuthorizeAccount | None = None
+        if data.password is not None and authorize is not None:
+            await self._check_can_create(data)
+            try:
+                account = await authorize.register(
+                    username=data.username, email=str(data.email).strip(),
+                    password=data.password.get_secret_value(), display_name=data.display_name)
+            except ConflictError as exc:
+                raise ConflictError(
+                    f"{exc.message} If this person already has a sign-in account, leave the password empty.") from exc
+            except AuthenticationError as exc:
+                # A 401 would tell the admin's own browser that their session ended.
+                raise ValidationFailedError(exc.message) from exc
+            data = data.model_copy(update={"external_subject": account.user_id})
+        user = await self.create(data, actor_id=actor_id, ctx=ctx)
+        if account is not None:
+            user.auth_provider = "sso"
+            await record_audit(self.db, "user.sso_account_create", actor_id=actor_id, resource_type="user",
+                               resource_id=user.id, details={"otp_verified": account.otp_verified}, context=ctx)
+        elif data.password is not None:
+            await self.set_password(user, data.password.get_secret_value(), actor_id=actor_id, ctx=ctx)
+        if amount is not None:
+            async def fetched(_amount: Decimal, _currency: str) -> Decimal:
+                return credit_usd
+
+            await manual_topup(self.db, user_id=user.id, amount=amount, request_id=uuid.uuid4(), admin_id=actor_id,
+                               to_usd=fetched, context=ctx)
+        await self.db.flush()
+        await self.db.refresh(user)
+        await self.db.refresh(user, attribute_names=["department", "roles"])
+        return user, account is not None and not account.otp_verified
 
     async def register_from_authorize_server(
         self,
@@ -160,7 +226,7 @@ class UserService:
                 username=username,
                 email=email,
                 display_name=display_name,
-                roles=[RoleName.DEVELOPER],
+                roles=[RoleName.USER],
                 external_subject=external_subject,
                 claude_access_eligible=ClaudeEligibilityStatus.PENDING,
                 claude_eligibility_note="Registered through the authorize server; awaiting admin approval",

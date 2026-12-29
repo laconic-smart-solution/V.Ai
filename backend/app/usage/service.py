@@ -1,4 +1,4 @@
-"""Usage accounting and budgets.
+"""Usage accounting.
 
 Token counts come from the provider (reported by Claude Code per model).
 Monetary amounts are *estimates* from price tables (Claude Code's own
@@ -19,9 +19,8 @@ from sqlalchemy import Date, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit.service import record_audit
 from app.core.config import Settings
-from app.models import AuditLog, UsageRecord, User
+from app.models import UsageRecord, User
 from app.models.enums import CostSource
 from app.usage.running_total import TURN
 
@@ -98,36 +97,6 @@ class UsageService:
         if user_id:
             stmt = stmt.where(UsageRecord.user_id == user_id)
         return _totals((await self.db.execute(stmt)).one())
-
-    def budget_for(self, user: User) -> Decimal:
-        if user.monthly_budget_usd is not None:
-            return Decimal(user.monthly_budget_usd)
-        return Decimal(str(self.settings.default_monthly_budget_usd))
-
-    async def budget_status(self, user: User) -> dict[str, Any]:
-        spent = (await self.totals(user_id=user.id, since=month_start())).estimated_cost_usd
-        budget = self.budget_for(user)
-        ratio = float(spent / budget) if budget > 0 else 1.0
-        return {"monthly_budget_usd": str(budget), "month_to_date_estimated_usd": str(spent),
-                "used_ratio": round(ratio, 4), "exceeded": budget > 0 and spent >= budget or budget == 0}
-
-    async def check_alerts(self, user: User) -> list[float]:
-        """Record a budget alert (once per threshold per month) and return newly crossed thresholds."""
-        status = await self.budget_status(user)
-        crossed = []
-        for threshold in sorted(self.settings.budget_alert_thresholds):
-            if status["used_ratio"] < threshold:
-                continue
-            already = await self.db.scalar(select(func.count()).select_from(AuditLog).where(
-                AuditLog.action == "usage.budget_alert", AuditLog.resource_id == str(user.id),
-                AuditLog.created_at >= month_start(),
-                AuditLog.details["threshold"].as_string() == str(threshold)))
-            if not already:
-                await record_audit(self.db, "usage.budget_alert", actor_id=None, actor_type="system",
-                                   resource_type="user", resource_id=user.id,
-                                   details={"threshold": str(threshold), **status})
-                crossed.append(threshold)
-        return crossed
 
     async def daily(self, *, user_id: uuid.UUID | None, days: int) -> list[dict[str, Any]]:
         since = day_start() - timedelta(days=days - 1)

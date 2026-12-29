@@ -134,13 +134,11 @@ describe('API client', () => {
     });
   });
 
-  it('maps explanatory messages for budget, quota, rate limit, and busy errors', () => {
-    const budget = new ApiError({ status: 429, code: 'BUDGET_EXCEEDED', message: '$50 limit hit' });
+  it('maps explanatory messages for quota, rate limit, and busy errors', () => {
     const quota = new ApiError({ status: 429, code: 'QUOTA_EXCEEDED', message: 'Disk full' });
     const rate = new ApiError({ status: 429, code: 'RATE_LIMITED', message: '60/min' });
     const busy = new ApiError({ status: 503, code: 'RUNTIME_BUSY', message: 'Max runners' });
 
-    expect(getExplanatoryErrorMessage(budget)).toContain('Monthly AI budget exceeded');
     expect(getExplanatoryErrorMessage(quota)).toContain('quota exceeded');
     expect(getExplanatoryErrorMessage(rate)).toContain('Rate limit reached');
     expect(getExplanatoryErrorMessage(busy)).toContain('Runtime is currently busy');

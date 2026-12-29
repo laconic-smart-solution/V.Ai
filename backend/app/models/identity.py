@@ -64,6 +64,7 @@ class User(UUIDPk, Timestamps, Base):
     external_subject: Mapped[str | None] = mapped_column(String(255), unique=True)
     auth_provider: Mapped[str] = mapped_column(String(50), default="dev", server_default="dev")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # No longer used: credit decides who can chat.
     monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     # scrypt hash; NULL means the account cannot sign in with a password.
     password_hash: Mapped[str | None] = mapped_column(String(255))

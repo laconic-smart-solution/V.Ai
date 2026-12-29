@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentUser, UsageServiceDep
 from app.billing.credits import credit_balance, credit_status
@@ -37,7 +37,8 @@ class UsageSummary(BaseModel):
     credit_balance_usd: str
     today: dict
     month_to_date: dict
-    budget: dict
+    budget: dict = Field(description="Not used any more: there is no monthly budget. Installed desktop apps "
+                         "still read it, so it always says that nothing was exceeded")
     daily: list[dict]
     cost_note: str = ("Token counts are reported by the provider. Costs are estimates computed from list prices "
                       "(cost_source) and may differ from invoiced amounts.")
@@ -54,13 +55,15 @@ async def my_credit(user: CurrentUser, usage: UsageServiceDep) -> CreditOut:
     return CreditOut(credit_balance_usd=str(credit.balance), exhausted=credit.exhausted)
 
 
-@router.get("/me", response_model=UsageSummary, summary="My usage today / this month, and budget status")
+@router.get("/me", response_model=UsageSummary, summary="My usage today and this month, and my credit balance")
 async def my_usage(user: CurrentUser, usage: UsageServiceDep, days: int = Query(30, ge=1, le=366)) -> UsageSummary:
+    month = await usage.totals(user_id=user.id, since=month_start())
     return UsageSummary(
         credit_balance_usd=str(await credit_balance(usage.db, user.id)),
         today=(await usage.totals(user_id=user.id, since=day_start())).as_dict(),
-        month_to_date=(await usage.totals(user_id=user.id, since=month_start())).as_dict(),
-        budget=await usage.budget_status(user),
+        month_to_date=month.as_dict(),
+        budget={"monthly_budget_usd": "0", "month_to_date_estimated_usd": str(month.estimated_cost_usd),
+                "used_ratio": 0.0, "exceeded": False},
         daily=await usage.daily(user_id=user.id, days=days),
     )
 

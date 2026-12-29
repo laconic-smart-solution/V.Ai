@@ -99,7 +99,7 @@ the files win.
   ```powershell
   cd backend
   .venv\Scripts\python -m app.cli create-user --username admin --email admin@example.com --role SUPER_ADMIN
-  .venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role DEVELOPER
+  .venv\Scripts\python -m app.cli create-user --username alice --email alice@example.com --role USER
   .venv\Scripts\python -m app.cli create-user --username audrey --email audrey@example.com --role AUDITOR
   ```
 * Backend CORS allows `http://localhost:3000`, so run the Vite dev server on **port 3000** and

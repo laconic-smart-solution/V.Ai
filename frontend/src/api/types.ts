@@ -44,6 +44,8 @@ export type TokenOut = components['schemas']['TokenOut'];
 export type UsageRecordOut = components['schemas']['UsageRecordOut'];
 export type UserCreate = components['schemas']['UserCreate'];
 export type UserOut = components['schemas']['UserOut'];
+/** verification_required: the person must enter an emailed code at their first sign-in. */
+export type UserCreated = UserOut & { verification_required?: boolean };
 export type UserUpdate = components['schemas']['UserUpdate'];
 export type WorkspaceLimitsUpdate = components['schemas']['WorkspaceLimitsUpdate'];
 export type WorkspaceOut = components['schemas']['WorkspaceOut'];
@@ -163,13 +165,6 @@ export interface UsageTotals {
   estimated_cost_usd: string;
 }
 
-export interface UsageBudget {
-  monthly_budget_usd: string;
-  month_to_date_estimated_usd: string;
-  used_ratio: number;
-  exceeded: boolean;
-}
-
 export interface UsageDailyPoint extends UsageTotals {
   day: string;
 }
@@ -194,7 +189,6 @@ export interface UsageSummaryTyped {
   credit_balance_usd: string;
   today: UsageTotals;
   month_to_date: UsageTotals;
-  budget: UsageBudget;
   daily: UsageDailyPoint[];
   cost_note: string;
 }

@@ -69,7 +69,7 @@ export interface paths {
         put?: never;
         /**
          * Self-register a new developer account (awaiting Claude access approval)
-         * @description Creates a DEVELOPER account with claude_access_eligible=PENDING so an administrator must approve Claude access before local Claude Code sessions can be used.
+         * @description Creates a USER account with claude_access_eligible=PENDING so an administrator must approve Claude access before local Claude Code sessions can be used.
          */
         post: operations["register_developer_api_v1_auth_register_post"];
         delete?: never;
@@ -1662,8 +1662,6 @@ export interface components {
             is_active: boolean;
             /** Roles */
             roles: string[];
-            /** Monthly Budget Usd */
-            monthly_budget_usd: string | null;
             /**
              * Claude Access Eligible
              * @default PENDING
@@ -1962,7 +1960,7 @@ export interface components {
          * RoleName
          * @enum {string}
          */
-        RoleName: "SUPER_ADMIN" | "INFRA_ADMIN" | "DEVELOPER" | "AUDITOR";
+        RoleName: "SUPER_ADMIN" | "INFRA_ADMIN" | "USER" | "AUDITOR";
         /** SessionCreate */
         SessionCreate: {
             /** Project Id */
@@ -2212,14 +2210,16 @@ export interface components {
             department_code?: string | null;
             /** Roles */
             roles?: components["schemas"]["RoleName"][];
-            /** Monthly Budget Usd */
-            monthly_budget_usd?: number | string | null;
             /** External Subject */
             external_subject?: string | null;
             /** @default PENDING */
             claude_access_eligible: components["schemas"]["ClaudeEligibilityStatus"];
             /** Claude Eligibility Note */
             claude_eligibility_note?: string | null;
+            /** Password */
+            password?: string | null;
+            /** Credit Amount */
+            credit_amount?: number | string | null;
         };
         /** UserOut */
         UserOut: {
@@ -2241,8 +2241,6 @@ export interface components {
             is_active: boolean;
             /** Roles */
             roles: string[];
-            /** Monthly Budget Usd */
-            monthly_budget_usd: string | null;
             /**
              * Claude Access Eligible
              * @default PENDING
@@ -2285,8 +2283,6 @@ export interface components {
             is_active?: boolean | null;
             /** Roles */
             roles?: components["schemas"]["RoleName"][] | null;
-            /** Monthly Budget Usd */
-            monthly_budget_usd?: number | string | null;
             claude_access_eligible?: components["schemas"]["ClaudeEligibilityStatus"] | null;
             /** Claude Eligibility Note */
             claude_eligibility_note?: string | null;

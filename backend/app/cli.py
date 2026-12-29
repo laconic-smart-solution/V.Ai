@@ -32,7 +32,7 @@ async def _create_user(args: argparse.Namespace) -> int:
             users = UserService(db, WorkspaceService(db, build_runtime_provider(settings), settings))
             data = UserCreate(employee_id=args.employee_id or args.username, username=args.username, email=args.email,
                               display_name=args.display_name or args.username, department_code=args.department,
-                              roles=args.role or [RoleName.DEVELOPER])
+                              roles=args.role or [RoleName.USER])
             user = await users.create(data, actor_id=None)
             print(f"created user {user.username} ({user.id}) roles={sorted(user.role_names)}")
         return 0
@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--employee-id")
     c.add_argument("--department", help="Existing department code")
     c.add_argument("--role", action="append", choices=[r.value for r in RoleName],
-                   help="Repeat for several roles (default DEVELOPER)")
+                   help="Repeat for several roles (default USER)")
     c.set_defaults(func=_create_user)
     ls = sub.add_parser("list-users", help="List users")
     ls.set_defaults(func=_list_users)

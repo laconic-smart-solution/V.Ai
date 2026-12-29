@@ -2,7 +2,7 @@
 
 An admin stores each user's Anthropic key (see ``user_keys.py``). Only the
 LiteLLM process uses it; there is no shared provider key.
-Each developer gets a LiteLLM virtual key (budget + rate limits + spend
+Each developer gets a LiteLLM virtual key (rate limits + spend
 attribution). Claude Code is pointed at the gateway with that key via
 ``ANTHROPIC_BASE_URL`` / ``ANTHROPIC_AUTH_TOKEN``. There is deliberately no
 fallback to calling Anthropic directly.
@@ -28,6 +28,9 @@ from app.models.enums import IdentityKind
 from app.security.secrets import SecretStore
 
 log = logging.getLogger(__name__)
+
+# LiteLLM drops a limit when it is sent as null. Credit is what limits spending, in billing/credits.py.
+_NO_BUDGET = {"max_budget": None, "budget_duration": None}
 
 
 @dataclass
@@ -92,13 +95,11 @@ class LiteLLMGateway(ModelGateway):
         return r.json() if r.content else {}
 
     async def ensure_user(self, user: User) -> None:
-        budget = float(user.monthly_budget_usd) if user.monthly_budget_usd is not None else self.settings.litellm_default_user_budget_usd
-        payload = {"user_id": str(user.id), "user_email": user.email, "max_budget": budget,
-                   "budget_duration": self.settings.litellm_budget_duration}
+        payload = {"user_id": str(user.id), "user_email": user.email, **_NO_BUDGET}
         try:
             await self._admin("POST", "/user/new", json=payload)
         except ServiceUnavailableError:
-            # Already exists -> update budget instead.
+            # Already exists, maybe with the monthly budget it was once given.
             await self._admin("POST", "/user/update", json=payload)
 
     async def credential_for(self, db: AsyncSession, user: User) -> GatewayCredential:
@@ -120,17 +121,14 @@ class LiteLLMGateway(ModelGateway):
                 # The raw key is unrecoverable: retire it and issue a new one.
                 await self._retire_unreadable(db, identity)
             else:
-                await self._allow_current_models(db, identity, raw_key)
+                await self._update_old_key(db, user, identity, raw_key)
                 return GatewayCredential(self.settings.litellm_base_url, raw_key, identity.id)
 
         await self.ensure_user(user)
         alias = f"laconic-{user.username}-{uuid.uuid4().hex[:8]}"
-        budget = float(user.monthly_budget_usd) if user.monthly_budget_usd is not None else self.settings.litellm_default_user_budget_usd
         data = await self._admin("POST", "/key/generate", json={
             "user_id": str(user.id),
             "key_alias": alias,
-            "max_budget": budget,
-            "budget_duration": self.settings.litellm_budget_duration,
             "rpm_limit": self.settings.litellm_rpm_limit,
             "tpm_limit": self.settings.litellm_tpm_limit,
             "models": self._models(),
@@ -148,7 +146,7 @@ class LiteLLMGateway(ModelGateway):
             external_id=str(data.get("token") or data.get("token_id") or alias),
             key_alias=alias,
             secret_ref=ref,
-            metadata_={"max_budget": budget, "rpm_limit": self.settings.litellm_rpm_limit, "models": self._models()},
+            metadata_={"rpm_limit": self.settings.litellm_rpm_limit, "models": self._models()},
         )
         db.add(identity)
         await db.flush()
@@ -157,17 +155,21 @@ class LiteLLMGateway(ModelGateway):
     def _models(self) -> list[str]:
         return sorted({*self.settings.claude_allowed_models, self.settings.claude_small_fast_model})
 
-    async def _allow_current_models(self, db: AsyncSession, identity: ApiIdentity, raw_key: str) -> None:
-        """A key keeps the model list it was issued with, so give it the models added since."""
+    async def _update_old_key(self, db: AsyncSession, user: User, identity: ApiIdentity, raw_key: str) -> None:
+        """A key keeps what it was issued with: give it the models added since, and take away its monthly budget."""
         models = self._models()
-        if (identity.metadata_ or {}).get("models") == models:
+        metadata = {k: v for k, v in (identity.metadata_ or {}).items() if k != "max_budget"}
+        had_budget = "max_budget" in (identity.metadata_ or {})
+        if metadata.get("models") == models and not had_budget:
             return
         try:
-            await self._admin("POST", "/key/update", json={"key": raw_key, "models": models})
-        except ServiceUnavailableError:  # the models it already has still work; try again next time
-            log.warning("could not update the models of a litellm key", extra={"identity_id": str(identity.id)})
+            await self._admin("POST", "/key/update", json={"key": raw_key, "models": models, **_NO_BUDGET})
+            if had_budget:
+                await self._admin("POST", "/user/update", json={"user_id": str(user.id), **_NO_BUDGET})
+        except ServiceUnavailableError:  # the key still works as before; try again next time
+            log.warning("could not update an old litellm key", extra={"identity_id": str(identity.id)})
             return
-        identity.metadata_ = {**(identity.metadata_ or {}), "models": models}
+        identity.metadata_ = {**metadata, "models": models}
         await db.flush()
 
     async def _retire_unreadable(self, db: AsyncSession, identity: ApiIdentity) -> None:

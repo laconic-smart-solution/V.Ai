@@ -31,7 +31,6 @@ class UserOut(ORMModel):
     department: DepartmentOut | None
     is_active: bool
     role_names: list[str] = Field(serialization_alias="roles")
-    monthly_budget_usd: Decimal | None
     claude_access_eligible: str = ClaudeEligibilityStatus.PENDING.value
     claude_eligibility_note: str | None = None
     claude_key_hint: str | None = Field(
@@ -55,11 +54,27 @@ class UserCreate(BaseModel):
     email: EmailStr
     display_name: str = Field(min_length=1, max_length=200)
     department_code: str | None = None
-    roles: list[RoleName] = Field(default_factory=lambda: [RoleName.DEVELOPER])
-    monthly_budget_usd: Decimal | None = Field(default=None, ge=0)
+    roles: list[RoleName] = Field(default_factory=lambda: [RoleName.USER])
     external_subject: str | None = Field(default=None, max_length=255)
     claude_access_eligible: ClaudeEligibilityStatus = ClaudeEligibilityStatus.PENDING
     claude_eligibility_note: str | None = Field(default=None, max_length=1000)
+
+
+class AdminUserCreate(UserCreate):
+    password: SecretStr | None = Field(
+        default=None, min_length=8, max_length=128,
+        description="With AUTH_MODE=sso this also creates the sign-in account at the authorize server. "
+        "Leave it out for someone who already has one: they are linked by email or username at their first sign-in",
+    )
+    credit_amount: Decimal | None = Field(
+        default=None, ge=0, decimal_places=2, allow_inf_nan=False,
+        description="Credit to start with, in the pricing page currency. Without credit they cannot chat",
+    )
+
+
+class UserCreatedOut(UserOut):
+    verification_required: bool = Field(
+        default=False, description="The person must enter the code the authorize server emailed them to sign in")
 
 
 class UserUpdate(BaseModel):
@@ -68,7 +83,6 @@ class UserUpdate(BaseModel):
     department_code: str | None = None
     is_active: bool | None = None
     roles: list[RoleName] | None = None
-    monthly_budget_usd: Decimal | None = Field(default=None, ge=0)
     claude_access_eligible: ClaudeEligibilityStatus | None = None
     claude_eligibility_note: str | None = Field(default=None, max_length=1000)
     profile: dict | None = None
@@ -87,7 +101,7 @@ class DevTokenRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    """Public developer self-registration payload. Role and Claude eligibility are server-assigned."""
+    """Public self-registration payload. Role and Claude eligibility are server-assigned."""
 
     model_config = ConfigDict(extra="forbid")
 

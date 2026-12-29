@@ -53,18 +53,18 @@ module's rules in one place; the layering (router → service → model) is the 
 | Service | File | Role |
 |---|---|---|
 | `ClaudeSessionService` | `claude/sessions.py` | Create/list/rename sessions; ownership checks |
-| `ClaudeAgentService` | `claude/sessions.py` | Send message, interrupt, stop, resume, approval decisions; budget, capacity and isolation checks before dispatch |
+| `ClaudeAgentService` | `claude/sessions.py` | Send message, interrupt, stop, resume, approval decisions; credit, capacity and isolation checks before dispatch |
 | `ClaudeRuntimeService` | `claude/runtime.py` | Worker registration, command dispatch, runner leases, crash sweeper |
 | `AgentRunner` | `claude/runner.py` | One per active session: owns a `ClaudeSDKClient`, consumes the session's command queue, translates SDK messages into events |
 | `ClaudePermissionService` | `claude/permissions.py` | `PreToolUse` hook + `can_use_tool` callback, approval requests |
 | `ClaudeEventService` | `claude/events.py` | Sequenced, persisted events published on Redis |
-| `ClaudeUsageService` (`UsageService`) | `usage/service.py` | Usage records from Claude Code result messages, budgets, alerts |
+| `ClaudeUsageService` (`UsageService`) | `usage/service.py` | Usage records from Claude Code result messages |
 | `MessageTranslator` | `claude/translate.py` | SDK message types → frontend event contract |
 
 ## Request flow: a prompt
 
 1. `POST /sessions/{id}/messages` (or a `user_message` WebSocket frame).
-2. `ClaudeAgentService.send_message` checks ownership, `CODING_USE` permission, monthly budget,
+2. `ClaudeAgentService.send_message` checks ownership, `CODING_USE` permission, credit,
    runtime isolation requirement and per-user concurrent-session limit; writes an audit entry
    (length only, not the prompt); emits `user_message`; pushes a command onto the Redis list
    `session:{id}:commands`.
@@ -75,7 +75,7 @@ module's rules in one place; the layering (router → service → model) is the 
    opens `ClaudeSDKClient`, and sends the prompt.
 5. SDK messages are translated to events, persisted with the next sequence number and
    published on `session:{id}:events`. WebSocket clients subscribed to that channel receive them.
-6. On `ResultMessage` the runner records usage, updates session totals, checks budget
+6. On `ResultMessage` the runner records usage, updates session totals
    thresholds and sets status `COMPLETED` (or `FAILED`/`STOPPED`).
 7. The runner stays alive for follow-up prompts (same conversation) until the idle timeout
    (`CLAUDE_IDLE_TIMEOUT_SECONDS`), a stop command, or loss of its lease.

@@ -3,7 +3,7 @@ import { Building2, CheckCircle2, KeyRound, Pencil, Plus, Search } from 'lucide-
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { extractFieldErrors, isApiError } from '@/api/client';
-import { usersApi } from '@/api/endpoints';
+import { pricingApi, usersApi } from '@/api/endpoints';
 import { queryKeys } from '@/api/queryKeys';
 import type { ClaudeEligibilityStatus, RoleName, UserOut } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
@@ -24,16 +24,17 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { SelectNative } from '@/components/ui/select-native';
-import { copyToClipboard, formatEstimatedUsd, formatShortDate } from '@/lib/utils';
+import { normalizeCurrency } from '@/lib/currency';
+import { copyToClipboard, formatShortDate } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui';
 
-const ALL_ROLES: RoleName[] = ['DEVELOPER', 'AUDITOR', 'INFRA_ADMIN', 'SUPER_ADMIN'];
+const ALL_ROLES: RoleName[] = ['USER', 'AUDITOR', 'INFRA_ADMIN', 'SUPER_ADMIN'];
 const ELIGIBILITY_OPTIONS: ClaudeEligibilityStatus[] = ['PENDING', 'APPROVED', 'DENIED'];
 const PAGE_SIZE = 25;
 
 export function AdminUsersPage() {
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, authMode } = useAuth();
   const queryClient = useQueryClient();
   const addToast = useUiStore((s) => s.addToast);
 
@@ -53,8 +54,8 @@ export function AdminUsersPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newDeptCode, setNewDeptCode] = useState('');
-  const [newBudget, setNewBudget] = useState('');
-  const [newRoles, setNewRoles] = useState<RoleName[]>(['DEVELOPER']);
+  const [newCredit, setNewCredit] = useState('');
+  const [newRoles, setNewRoles] = useState<RoleName[]>(['USER']);
   const [newEligibility, setNewEligibility] = useState<ClaudeEligibilityStatus>('PENDING');
   const [newEligibilityNote, setNewEligibilityNote] = useState('');
   const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
@@ -67,7 +68,6 @@ export function AdminUsersPage() {
   const [editActive, setEditActive] = useState(true);
   const [newPassword, setNewPassword] = useState('');
   const [editPassword, setEditPassword] = useState('');
-  const [editBudget, setEditBudget] = useState('');
   const [editRoles, setEditRoles] = useState<RoleName[]>([]);
   const [editEligibility, setEditEligibility] = useState<ClaudeEligibilityStatus>('PENDING');
   const [editEligibilityNote, setEditEligibilityNote] = useState('');
@@ -103,22 +103,30 @@ export function AdminUsersPage() {
     queryFn: () => usersApi.listDepartments(),
   });
 
+  const pricingQuery = useQuery({
+    queryKey: queryKeys.pricing,
+    queryFn: () => pricingApi.get(),
+    enabled: createUserOpen,
+  });
+  const creditCurrency = normalizeCurrency(pricingQuery.data?.page.currency);
+  const creditValid =
+    !newCredit.trim() ||
+    (/^\d+(\.\d{1,2})?$/.test(newCredit.trim()) && Number(newCredit) <= 100000);
+
   const createUserMutation = useMutation({
-    mutationFn: async () => {
-      const created = await usersApi.create({
+    mutationFn: () =>
+      usersApi.create({
         employee_id: newEmpId.trim(),
         username: newUsername.trim(),
         email: newEmail.trim(),
         display_name: newDisplayName.trim(),
         department_code: newDeptCode || null,
         roles: newRoles,
-        monthly_budget_usd: newBudget.trim() ? newBudget.trim() : null,
+        password: newPassword || null,
+        credit_amount: newCredit.trim() || null,
         claude_access_eligible: newEligibility,
         claude_eligibility_note: newEligibilityNote.trim() || null,
-      });
-      if (newPassword) await usersApi.setPassword(created.id, newPassword);
-      return created;
-    },
+      }),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       setCreateUserOpen(false);
@@ -128,14 +136,16 @@ export function AdminUsersPage() {
       setNewEmail('');
       setNewDisplayName('');
       setNewDeptCode('');
-      setNewBudget('');
-      setNewRoles(['DEVELOPER']);
+      setNewCredit('');
+      setNewRoles(['USER']);
       setNewEligibility('PENDING');
       setNewEligibilityNote('');
       setCreateErrors({});
       addToast({
         title: 'User created',
-        description: `@${created.username} (workspace provisioned)`,
+        description: created.verification_required
+          ? t('users.createdCode', { name: created.username, email: created.email })
+          : `@${created.username}`,
         variant: 'success',
       });
     },
@@ -161,7 +171,6 @@ export function AdminUsersPage() {
         email: editEmail.trim() || null,
         department_code: editDeptCode || null,
         is_active: editActive,
-        monthly_budget_usd: editBudget.trim() ? editBudget.trim() : null,
         roles: canAssignRoles && rolesChanged ? editRoles : undefined,
         claude_access_eligible: editEligibility,
         claude_eligibility_note: editEligibilityNote.trim() || null,
@@ -318,7 +327,6 @@ export function AdminUsersPage() {
     setEditEmail(u.email);
     setEditDeptCode(u.department?.code ?? '');
     setEditActive(u.is_active);
-    setEditBudget(u.monthly_budget_usd ?? '');
     setEditRoles(u.roles as RoleName[]);
     setEditEligibility(
       (u.claude_access_eligible as ClaudeEligibilityStatus) || 'PENDING',
@@ -369,15 +377,6 @@ export function AdminUsersPage() {
             </Badge>
           ))}
         </div>
-      ),
-    },
-    {
-      key: 'budget',
-      header: 'Monthly Budget (Est.)',
-      cell: (u) => (
-        <span className="font-mono text-xs">
-          {u.monthly_budget_usd ? formatEstimatedUsd(u.monthly_budget_usd) : 'Default'}
-        </span>
       ),
     },
     {
@@ -605,7 +604,7 @@ export function AdminUsersPage() {
             <DialogHeader>
               <DialogTitle>Create user</DialogTitle>
               <DialogDescription>
-                Provisions the user account and their personal workspace automatically.
+                {t('users.createBody')}
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreateSubmit} className="space-y-3">
@@ -689,18 +688,24 @@ export function AdminUsersPage() {
                   </SelectNative>
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="cu-budget" className="text-xs font-medium">
-                    Monthly budget USD (est.)
+                  <label htmlFor="cu-credit" className="text-xs font-medium">
+                    {t('users.credit', { currency: creditCurrency })}
                   </label>
                   <Input
-                    id="cu-budget"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={newBudget}
-                    onChange={(e) => setNewBudget(e.target.value)}
-                    placeholder="Default"
+                    id="cu-credit"
+                    inputMode="decimal"
+                    value={newCredit}
+                    onChange={(e) => setNewCredit(e.target.value)}
+                    placeholder="0.00"
+                    aria-invalid={!creditValid}
+                    aria-describedby="cu-credit-help"
                   />
+                  <p
+                    id="cu-credit-help"
+                    className={creditValid ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}
+                  >
+                    {creditValid ? t('users.creditHelp') : t('users.creditInvalid')}
+                  </p>
                 </div>
               </div>
 
@@ -712,12 +717,15 @@ export function AdminUsersPage() {
                   id="new-user-password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={7}
+                  minLength={8}
                   maxLength={128}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="They cannot sign in without one"
+                  aria-describedby="new-user-password-help"
                 />
+                <p id="new-user-password-help" className="text-xs text-muted-foreground">
+                  {authMode === 'sso' ? t('users.passwordSso') : t('users.passwordLocal')}
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -771,7 +779,7 @@ export function AdminUsersPage() {
                 <Button variant="outline" onClick={() => setCreateUserOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={createUserMutation.isPending}>
+                <Button type="submit" disabled={createUserMutation.isPending || !creditValid}>
                   {createUserMutation.isPending ? 'Creating…' : 'Create user'}
                 </Button>
               </DialogFooter>
@@ -786,7 +794,7 @@ export function AdminUsersPage() {
           <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>Edit @{editingUser?.username}</DialogTitle>
-              <DialogDescription>Update profile, status, budget, and roles.</DialogDescription>
+              <DialogDescription>Update profile, status, and roles.</DialogDescription>
             </DialogHeader>
             <form
               onSubmit={(e) => {
@@ -819,37 +827,22 @@ export function AdminUsersPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label htmlFor="eu-dept" className="text-xs font-medium">
-                    Department
-                  </label>
-                  <SelectNative
-                    id="eu-dept"
-                    value={editDeptCode}
-                    onChange={(e) => setEditDeptCode(e.target.value)}
-                  >
-                    <option value="">None</option>
-                    {(deptsQuery.data ?? []).map((d) => (
-                      <option key={d.id} value={d.code}>
-                        {d.code} — {d.name}
-                      </option>
-                    ))}
-                  </SelectNative>
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="eu-budget" className="text-xs font-medium">
-                    Monthly budget USD (est.)
-                  </label>
-                  <Input
-                    id="eu-budget"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={editBudget}
-                    onChange={(e) => setEditBudget(e.target.value)}
-                  />
-                </div>
+              <div className="space-y-1">
+                <label htmlFor="eu-dept" className="text-xs font-medium">
+                  Department
+                </label>
+                <SelectNative
+                  id="eu-dept"
+                  value={editDeptCode}
+                  onChange={(e) => setEditDeptCode(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {(deptsQuery.data ?? []).map((d) => (
+                    <option key={d.id} value={d.code}>
+                      {d.code} — {d.name}
+                    </option>
+                  ))}
+                </SelectNative>
               </div>
 
               <div className="space-y-1.5">

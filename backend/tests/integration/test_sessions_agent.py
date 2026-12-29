@@ -287,10 +287,8 @@ async def test_switching_the_model_counts_from_the_next_message(client, api, con
     assert (await client.patch(url, json={"model": None}, headers=u["headers"])).json()["model"] == "claude-opus-5-6"
 
 
-async def test_budget_and_model_validation(client, api):
-    admin = await api.create_user("budgetadm", roles=["SUPER_ADMIN"])
-    u = await api.create_user("broke")
-    await client.patch(f"/users/{u['id']}", json={"monthly_budget_usd": 0}, headers=admin["headers"])
+async def test_no_credit_and_model_validation(client, api):
+    u = await api.create_user("broke", credit=None)
     p = await api.project(u)
     bad = await client.post("/sessions", json={"project_id": p["id"], "model": "gpt-4"}, headers=u["headers"])
     assert bad.status_code == 422
@@ -299,7 +297,7 @@ async def test_budget_and_model_validation(client, api):
     assert bypass.status_code == 422
     s = await _session(client, u, p)
     r = await client.post(f"/sessions/{s['id']}/messages", json={"content": "hi"}, headers=u["headers"])
-    assert r.status_code == 429 and r.json()["error"]["code"] == "BUDGET_EXCEEDED"
+    assert r.status_code == 402 and r.json()["error"]["code"] == "CREDIT_EXHAUSTED"
 
 
 async def test_runtime_isolation_requirement(client, api, container, monkeypatch):

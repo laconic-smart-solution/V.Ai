@@ -12,7 +12,7 @@ const appDir = path.join(__dirname, '..');
 const seen = [];
 const user = {
   id: 'u1', employee_id: 'E1', username: 'tester', display_name: 'Smoke Tester',
-  email: 'tester@example.com', roles: ['DEVELOPER'], permissions: ['coding:use'],
+  email: 'tester@example.com', roles: ['USER'], permissions: ['coding:use'],
   is_active: true, department: null,
   created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
 };

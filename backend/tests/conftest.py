@@ -15,6 +15,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -117,7 +118,9 @@ class Api:
         self.container = container
         self.client = client
 
-    async def create_user(self, username: str, roles: list[str] | None = None, **extra) -> dict:
+    async def create_user(self, username: str, roles: list[str] | None = None, credit: int | None = 100,
+                          **extra) -> dict:
+        from app.billing.credits import manual_topup
         from app.schemas.users import UserCreate
         from app.users.service import UserService
         from app.workspaces.service import WorkspaceService
@@ -126,7 +129,9 @@ class Api:
             svc = UserService(db, WorkspaceService(db, self.container.runtime, self.container.settings))
             user = await svc.create(UserCreate(employee_id=f"E-{username}", username=username,
                                                email=f"{username}@example.com", display_name=username.title(),
-                                               roles=roles or ["DEVELOPER"], **extra), actor_id=None)
+                                               roles=roles or ["USER"], **extra), actor_id=None)
+            if credit:
+                await manual_topup(db, user_id=user.id, amount=Decimal(credit), request_id=uuid.uuid4(), admin_id=None)
             uid = str(user.id)
         token, _ = self.container.auth.issue(uid)  # type: ignore[attr-defined]
         return {"id": uid, "username": username, "token": token, "headers": {"Authorization": f"Bearer {token}"}}

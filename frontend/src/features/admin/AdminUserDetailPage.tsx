@@ -388,7 +388,7 @@ export function AdminUserDetailPage() {
           <DialogHeader>
             <DialogTitle>Manual top-up</DialogTitle>
             <DialogDescription>
-              Credit {user.display_name} (@{user.username}) immediately. The monthly budget stays unchanged.
+              Credit {user.display_name} (@{user.username}) immediately.
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(event) => {

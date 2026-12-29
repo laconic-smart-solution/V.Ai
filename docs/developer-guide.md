@@ -57,7 +57,7 @@ On Windows always start through `run.py`: it configures uvicorn the way the Agen
 | `tests/integration` | PostgreSQL (schema `laconic_test`, dropped and re-migrated per run, truncated per test), Redis (isolated key prefix) for broker/WebSocket tests | Claude Code replaced by `FakeAgentClientFactory`, which yields real SDK message objects (scripted by prompt words: `write`, `bash`, `read`, `fail`, `slow`) through the real runner, permission, event and usage code |
 | `tests/performance` | same as integration | Concurrent sessions, event sequencing under contention, API read load, Redis throughput, process spawn/kill |
 | `tests/e2e` | Claude Code CLI bundled with the SDK, LiteLLM from `litellm\.venv` (started on a free port with a temporary config), `tests/e2e/fake_anthropic.py` | Proves the real path CLI → LiteLLM (virtual key) → upstream, streaming, Write tool approval, stop and resume. No Anthropic key or cost |
-| `-m live` | running LiteLLM on `LITELLM_BASE_URL` | Virtual key issue, budget/RPM metadata, rejection of forged keys and disallowed models. Real model calls only when `ANTHROPIC_API_KEY` is configured in LiteLLM and `LACONIC_LIVE_TESTS=1` |
+| `-m live` | running LiteLLM on `LITELLM_BASE_URL` | Virtual key issue, RPM metadata, rejection of forged keys and disallowed models. Real model calls only when `ANTHROPIC_API_KEY` is configured in LiteLLM and `LACONIC_LIVE_TESTS=1` |
 
 Do not point tests at the `laconic` schema: the fixtures drop and truncate their schema.
 

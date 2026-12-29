@@ -5,7 +5,7 @@ Security invariants:
   Never accepts a LiteLLM master key or a real Claude key from the client.
 * Device tokens re-verify active user, active device, active local session, `local:sessions`, and
   explicit `claude_access_eligible == 'APPROVED'`. LCN keys re-verify an active, approved user.
-* Validates model allowlist, maximum body size, rate limit, concurrency limit, and monthly budget.
+* Validates model allowlist, maximum body size, rate limit, concurrency limit, and credit.
 * Resolves the user's LiteLLM virtual key server-side. LiteLLM then calls Anthropic with the real
   Claude key an admin stored for that user. Neither key is returned to the caller.
 * Streams SSE responses directly without buffering the full body, cancelling upstream on disconnect.
@@ -37,7 +37,6 @@ from app.core.errors import (
     AuthenticationError,
     PayloadTooLargeError,
     PermissionDeniedError,
-    QuotaExceededError,
     RateLimitedError,
     ServiceUnavailableError,
     ValidationFailedError,
@@ -149,7 +148,7 @@ class LLMProxyService:
         )
 
     async def _prepare(
-        self, request: Request, *, require_budget: bool
+        self, request: Request, *, require_credit: bool
     ) -> tuple[ProxyCaller, bytes, dict[str, Any], str, str]:
         raw_token = extract_proxy_credential(request)
         self._reject_master_key(raw_token)
@@ -168,15 +167,8 @@ class LLMProxyService:
                     details={"limit_per_minute": self.settings.llm_proxy_rate_limit_per_minute},
                 )
 
-            if require_budget:
+            if require_credit:
                 await ensure_credit(db, user.id)
-                budget = await UsageService(db, self.settings).budget_status(user)
-                if budget["exceeded"]:
-                    raise QuotaExceededError(
-                        "Monthly AI budget exhausted",
-                        code="BUDGET_EXCEEDED",
-                        details=budget,
-                    )
 
             credential = await self.container.gateway.credential_for(db, user)
             db.expunge_all()
@@ -257,17 +249,17 @@ class LLMProxyService:
             log.exception("failed to persist llm proxy usage/audit")
 
     async def proxy_messages(self, request: Request, req_ctx: RequestContext) -> Response:
-        return await self._forward(request, req_ctx, upstream_path="/v1/messages", require_budget=True)
+        return await self._forward(request, req_ctx, upstream_path="/v1/messages", require_credit=True)
 
     async def proxy_count_tokens(self, request: Request, req_ctx: RequestContext) -> Response:
-        return await self._forward(request, req_ctx, upstream_path="/v1/messages/count_tokens", require_budget=False)
+        return await self._forward(request, req_ctx, upstream_path="/v1/messages/count_tokens", require_credit=False)
 
     async def _forward(
-        self, request: Request, req_ctx: RequestContext, *, upstream_path: str, require_budget: bool
+        self, request: Request, req_ctx: RequestContext, *, upstream_path: str, require_credit: bool
     ) -> Response:
         started = time.perf_counter()
         verified, raw_body, payload, model, litellm_key = await self._prepare(
-            request, require_budget=require_budget
+            request, require_credit=require_credit
         )
 
         # Enforce per-user concurrent request cap

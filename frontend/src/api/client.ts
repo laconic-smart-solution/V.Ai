@@ -22,7 +22,6 @@ export const SERVICE_UNAVAILABLE_CODES = new Set([
 ]);
 
 export const TOAST_EXPLANATORY_CODES = new Set([
-  'BUDGET_EXCEEDED',
   'QUOTA_EXCEEDED',
   'RATE_LIMITED',
   'RUNTIME_BUSY',
@@ -96,8 +95,6 @@ export function extractFieldErrors(err: unknown): Record<string, string> {
 
 export function getExplanatoryErrorMessage(err: ApiError): string {
   switch (err.code) {
-    case 'BUDGET_EXCEEDED':
-      return `Monthly AI budget exceeded: ${err.message}`;
     case 'QUOTA_EXCEEDED':
       return `Workspace storage or resource quota exceeded: ${err.message}`;
     case 'RATE_LIMITED':

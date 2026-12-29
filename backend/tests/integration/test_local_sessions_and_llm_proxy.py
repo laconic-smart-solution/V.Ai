@@ -7,6 +7,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -123,6 +124,7 @@ async def _seed_user(
     eligible: ClaudeEligibilityStatus = ClaudeEligibilityStatus.APPROVED,
     active: bool = True,
 ) -> tuple[User, dict[str, str]]:
+    from app.billing.credits import manual_topup
     from app.models.enums import RoleName
     from app.schemas.users import UserCreate
     from app.security.auth import DevTokenAuthProvider
@@ -137,11 +139,12 @@ async def _seed_user(
                 username=username,
                 email=f"{username}@example.com",
                 display_name=username.title(),
-                roles=[RoleName(r) for r in (roles or ["DEVELOPER"])],
+                roles=[RoleName(r) for r in (roles or ["USER"])],
                 claude_access_eligible=eligible,
             ),
             actor_id=None,
         )
+        await manual_topup(db, user_id=u.id, amount=Decimal(100), request_id=uuid.uuid4(), admin_id=None)
         if not active:
             u.is_active = False
         await db.flush()

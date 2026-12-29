@@ -26,7 +26,7 @@ ctu Backend (FastAPI — /api/v1/llm/v1/messages)
   ├── Rejects LiteLLM master keys & unknown tokens
   ├── Verifies SHA-256 hash of opaque device token in PostgreSQL
   ├── Verifies user active, RBAC (local:sessions), claude_access_eligible == APPROVED
-  ├── Enforces model allowlist, body size limit, rate limit, concurrency cap, monthly budget
+  ├── Enforces model allowlist, body size limit, rate limit, concurrency cap, credit
   ├── Looks up server-side LiteLLM virtual key (never sent to desktop)
   ├── Streams SSE chunks live; cancels upstream immediately on client disconnect
   └── Records UsageRecord + AuditLog with secret redaction

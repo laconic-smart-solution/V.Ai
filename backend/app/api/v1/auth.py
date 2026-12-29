@@ -7,7 +7,7 @@ from fastapi import APIRouter, status
 
 from app.api.deps import ContainerDep, CtxDep, CurrentUser, DbDep, UserServiceDep
 from app.audit.service import record_audit
-from app.core.errors import AuthenticationError, NotFoundError, RateLimitedError, ValidationFailedError
+from app.core.errors import AuthenticationError, NotFoundError, RateLimitedError
 from app.models.enums import ClaudeEligibilityStatus, RoleName
 from app.schemas.common import ERROR_RESPONSES, Message
 from app.schemas.users import (
@@ -54,8 +54,8 @@ async def issue_dev_token(body: DevTokenRequest, container: ContainerDep, users:
 
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED,
-             summary="Self-register a new developer account (awaiting Claude access approval)",
-             description="Creates a DEVELOPER account with claude_access_eligible=PENDING so an administrator "
+             summary="Self-register a new account (awaiting Claude access approval)",
+             description="Creates a USER account with claude_access_eligible=PENDING so an administrator "
              "must approve Claude access before local Claude Code sessions can be used.")
 async def register_developer(
     body: RegisterRequest, container: ContainerDep, users: UserServiceDep, ctx: CtxDep, db: DbDep
@@ -75,7 +75,7 @@ async def register_developer(
             username=clean_username,
             email=body.email,
             display_name=body.display_name.strip(),
-            roles=[RoleName.DEVELOPER],
+            roles=[RoleName.USER],
             claude_access_eligible=ClaudeEligibilityStatus.PENDING,
             claude_eligibility_note="Self-registered; awaiting admin approval",
         ),
@@ -89,7 +89,7 @@ async def register_developer(
         actor_id=user.id,
         resource_type="user",
         resource_id=user.id,
-        details={"username": user.username, "role": RoleName.DEVELOPER.value, "claude_access_eligible": "PENDING"},
+        details={"username": user.username, "role": RoleName.USER.value, "claude_access_eligible": "PENDING"},
         context=ctx,
     )
     assert isinstance(container.auth, DevTokenAuthProvider)
@@ -98,7 +98,7 @@ async def register_developer(
     return TokenOut(access_token=token, expires_at=exp)
 
 
-def _authorize_client(container: ContainerDep) -> AuthorizeServerClient:
+def authorize_client(container: ContainerDep) -> AuthorizeServerClient:
     settings = container.settings
     if settings.auth_mode != "sso":
         raise NotFoundError("Not found")
@@ -124,7 +124,7 @@ def _session_out(account: AuthorizeAccount) -> SsoSessionOut:
 
 @router.post("/sso/login", response_model=SsoSessionOut, summary="Sign in through the Laconic authorize server")
 async def sso_login(body: DevTokenRequest, container: ContainerDep, ctx: CtxDep) -> SsoSessionOut:
-    client = _authorize_client(container)
+    client = authorize_client(container)
     ip = ctx.ip_address or "unknown"
     if await container.broker.incr_window(f"ratelimit:sso-login:{ip}", 60) > 20:
         raise RateLimitedError("Too many sign-in attempts. Wait a minute and try again.")
@@ -143,23 +143,14 @@ async def sso_login(body: DevTokenRequest, container: ContainerDep, ctx: CtxDep)
 async def sso_register(
     body: RegisterRequest, container: ContainerDep, users: UserServiceDep, ctx: CtxDep, db: DbDep
 ) -> SsoSessionOut:
-    client = _authorize_client(container)
+    client = authorize_client(container)
     ip = ctx.ip_address or "unknown"
     if await container.broker.incr_window(f"ratelimit:sso-register:{ip}", 300) > 10:
         raise RateLimitedError("Too many registration attempts. Wait a few minutes and try again.")
     username = body.username.strip().lower()
-    if len(username) < 3:
-        raise ValidationFailedError("Username must be at least 3 characters.")
     email = str(body.email).strip()
-    names = body.display_name.strip().split(None, 1)
-    first_name = names[0]
-    last_name = names[1] if len(names) > 1 else "-"
-    account = await client.sign_up(
-        username=username,
-        email=email,
-        password=body.password.get_secret_value(),
-        first_name=first_name,
-        last_name=last_name,
+    account = await client.register(
+        username=username, email=email, password=body.password.get_secret_value(), display_name=body.display_name,
     )
     employee_id = (body.employee_id or username).strip()
     user = await users.register_from_authorize_server(
@@ -187,7 +178,7 @@ async def sso_register(
 
 @router.post("/sso/verify-otp", response_model=SsoSessionOut, summary="Verify the authorize-server one-time code")
 async def sso_verify_otp(body: SsoOtpRequest, container: ContainerDep) -> SsoSessionOut:
-    client = _authorize_client(container)
+    client = authorize_client(container)
     clean_email = str(body.email).strip()
     clean_otp = body.otp.strip()
     if await container.broker.incr_window(f"ratelimit:sso-otp:{clean_email.lower()}", 300) > 10:
@@ -198,7 +189,7 @@ async def sso_verify_otp(body: SsoOtpRequest, container: ContainerDep) -> SsoSes
 
 @router.post("/sso/refresh", response_model=SsoSessionOut, summary="Renew an authorize-server access token")
 async def sso_refresh(body: SsoRefreshRequest, container: ContainerDep, ctx: CtxDep) -> SsoSessionOut:
-    client = _authorize_client(container)
+    client = authorize_client(container)
     ip = ctx.ip_address or "unknown"
     if await container.broker.incr_window(f"ratelimit:sso-refresh:{ip}", 60) > 30:
         raise RateLimitedError("Too many session renewals. Wait a minute and try again.")
@@ -214,7 +205,7 @@ async def sso_refresh(body: SsoRefreshRequest, container: ContainerDep, ctx: Ctx
 
 @router.post("/sso/resend-otp", response_model=Message, summary="Send another authorize-server verification code")
 async def sso_resend_otp(body: SsoResendRequest, container: ContainerDep) -> Message:
-    client = _authorize_client(container)
+    client = authorize_client(container)
     clean_email = str(body.email).strip()
     if await container.broker.incr_window(f"ratelimit:sso-resend:{clean_email.lower()}", 300) > 5:
         raise RateLimitedError("Too many code requests. Wait a few minutes and try again.")

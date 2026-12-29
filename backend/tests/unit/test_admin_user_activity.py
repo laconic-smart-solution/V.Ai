@@ -22,4 +22,4 @@ def test_only_admin_roles_can_read_users():
     assert Permission.USERS_READ in ROLE_PERMISSIONS[RoleName.SUPER_ADMIN]
     assert Permission.USERS_READ in ROLE_PERMISSIONS[RoleName.INFRA_ADMIN]
     assert Permission.USERS_READ in ROLE_PERMISSIONS[RoleName.AUDITOR]
-    assert Permission.USERS_READ not in ROLE_PERMISSIONS[RoleName.DEVELOPER]
+    assert Permission.USERS_READ not in ROLE_PERMISSIONS[RoleName.USER]

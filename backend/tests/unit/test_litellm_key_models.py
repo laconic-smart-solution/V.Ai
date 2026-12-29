@@ -1,4 +1,4 @@
-"""Keys issued before a model was added must be allowed to use it."""
+"""Keys issued earlier must get the models added since, and lose the monthly budget they once had."""
 
 import json
 import uuid
@@ -25,7 +25,7 @@ class Db:
 
 
 @pytest.mark.parametrize("status", [200, 500])
-async def test_old_key_gets_the_new_models_once(monkeypatch, status):
+async def test_old_key_gets_the_new_models_and_loses_its_budget_once(monkeypatch, status):
     monkeypatch.setattr(gateway, "read_user_key", lambda *_: "set")
     calls = []
 
@@ -42,5 +42,11 @@ async def test_old_key_gets_the_new_models_once(monkeypatch, status):
     path, body = calls[0]
     assert path == "/key/update" and body["key"] == "sk-old"
     assert {"claude-opus-5-6", "claude-sonnet-5-6", "claude-sonnet-5-5"} <= set(body["models"])
-    assert len(calls) == (1 if status == 200 else 2)
-    assert identity.metadata_["max_budget"] == 50.0
+    assert body["max_budget"] is None and body["budget_duration"] is None  # null clears a limit in LiteLLM
+    if status == 200:
+        assert [path for path, _ in calls] == ["/key/update", "/user/update"]
+        assert calls[1][1]["max_budget"] is None
+        assert "max_budget" not in identity.metadata_
+    else:
+        assert [path for path, _ in calls] == ["/key/update"] * 2
+        assert identity.metadata_["max_budget"] == 50.0

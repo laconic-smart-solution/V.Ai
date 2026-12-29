@@ -143,7 +143,7 @@ async def test_litellm_virtual_key_lifecycle(container, api):
             return httpx.Response(200, json={"user_id": "x"})
         if request.url.path == "/key/generate":
             body = json.loads(request.content)
-            assert body["max_budget"] == 50.0 and body["rpm_limit"] == container.settings.litellm_rpm_limit
+            assert "max_budget" not in body and body["rpm_limit"] == container.settings.litellm_rpm_limit
             assert "claude-sonnet-5-6" in body["models"]
             return httpx.Response(200, json={"key": "sk-virtual-raw-key-abcdef", "token": "hashed-token-id"})
         if request.url.path == "/key/delete":

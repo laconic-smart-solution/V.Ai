@@ -8,8 +8,13 @@ from enum import StrEnum
 class RoleName(StrEnum):
     SUPER_ADMIN = "SUPER_ADMIN"
     INFRA_ADMIN = "INFRA_ADMIN"
-    DEVELOPER = "DEVELOPER"
+    USER = "USER"
     AUDITOR = "AUDITOR"
+
+    @classmethod
+    def _missing_(cls, value: object) -> RoleName | None:
+        # USER was called DEVELOPER, and admin pages in installed desktop apps still send that name.
+        return cls.USER if value == "DEVELOPER" else None
 
 
 class Permission(StrEnum):
@@ -38,7 +43,7 @@ ROLE_PERMISSIONS: dict[RoleName, list[Permission]] = {
         Permission.CODING_USE,
         Permission.LOCAL_SESSIONS,
     ],
-    RoleName.DEVELOPER: [Permission.CODING_USE, Permission.LOCAL_SESSIONS],
+    RoleName.USER: [Permission.CODING_USE, Permission.LOCAL_SESSIONS],
     RoleName.AUDITOR: [
         Permission.USERS_READ,
         Permission.WORKSPACES_READ_ALL,

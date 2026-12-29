@@ -3,19 +3,24 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 
 from app.api.deps import ContainerDep, CtxDep, CurrentUser, DbDep, UserServiceDep, require
+from app.api.v1.auth import authorize_client
 from app.audit.service import record_audit
+from app.billing.exchange import usd_value
+from app.billing.payni import PayniClient
 from app.core.errors import PermissionDeniedError, RateLimitedError, ValidationFailedError
 from app.litellm.user_keys import delete_user_key, save_user_key
 from app.models import Department, User
 from app.models.enums import Permission
 from app.schemas.common import ERROR_RESPONSES, Page
 from app.schemas.users import (
+    AdminUserCreate,
     AnthropicKeyIn,
     AnthropicKeyOut,
     DepartmentCreate,
@@ -25,7 +30,7 @@ from app.schemas.users import (
     PasswordChange,
     PasswordReset,
     ProfileUpdate,
-    UserCreate,
+    UserCreatedOut,
     UserOut,
     UserUpdate,
 )
@@ -180,19 +185,29 @@ async def get_user(user_id: uuid.UUID, users: UserServiceDep, me: CurrentUser) -
     return UserOut.model_validate(await users.get(user_id))
 
 
-@router.post("/users", response_model=UserOut, response_model_by_alias=True, status_code=status.HTTP_201_CREATED,
-             summary="Create a user (also provisions their personal workspace)")
-async def create_user(body: UserCreate, users: UserServiceDep, ctx: CtxDep,
-                      actor: Annotated[User, Depends(require(Permission.USERS_WRITE))]) -> UserOut:
+@router.post("/users", response_model=UserCreatedOut, response_model_by_alias=True, status_code=status.HTTP_201_CREATED,
+             summary="Create a user with their sign-in account, workspace and starting credit")
+async def create_user(body: AdminUserCreate, users: UserServiceDep, container: ContainerDep, ctx: CtxDep,
+                      actor: Annotated[User, Depends(require(Permission.USERS_WRITE))]) -> UserCreatedOut:
     if any(r.value in ("SUPER_ADMIN",) for r in body.roles) and Permission.ROLES_ASSIGN.value not in actor.permissions:
         from app.core.errors import PermissionDeniedError
 
         raise PermissionDeniedError("Not allowed to assign this role")
-    return UserOut.model_validate(await users.create(body, actor_id=actor.id, ctx=ctx))
+
+    async def to_usd(amount: Decimal, currency: str) -> Decimal:
+        return await usd_value(container.broker, PayniClient.from_settings(container.settings), amount, currency)
+
+    user, verification_required = await users.create_with_sign_in(
+        body, authorize=authorize_client(container) if container.settings.auth_mode == "sso" else None,
+        to_usd=to_usd, actor_id=actor.id, ctx=ctx,
+    )
+    out = UserCreatedOut.model_validate(user)
+    out.verification_required = verification_required
+    return out
 
 
 @router.patch("/users/{user_id}", response_model=UserOut, response_model_by_alias=True,
-              summary="Update a user (profile, department, roles, activation, budget)")
+              summary="Update a user (profile, department, roles, activation)")
 async def update_user(user_id: uuid.UUID, body: UserUpdate, users: UserServiceDep, ctx: CtxDep,
                       actor: Annotated[User, Depends(require(Permission.USERS_WRITE))]) -> UserOut:
     if body.roles is not None and Permission.ROLES_ASSIGN.value not in actor.permissions:

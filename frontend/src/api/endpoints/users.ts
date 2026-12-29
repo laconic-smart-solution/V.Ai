@@ -6,6 +6,7 @@ import type {
   Page,
   ProfileUpdate,
   UserCreate,
+  UserCreated,
   UserOut,
   UserUpdate,
 } from '../types';
@@ -80,7 +81,7 @@ export const usersApi = {
     return apiFetch<UserOut>(`/users/${userId}`);
   },
   create(body: UserCreate) {
-    return apiFetch<UserOut>('/users', { method: 'POST', body });
+    return apiFetch<UserCreated>('/users', { method: 'POST', body });
   },
   update(userId: string, body: UserUpdate) {
     return apiFetch<UserOut>(`/users/${userId}`, { method: 'PATCH', body });
