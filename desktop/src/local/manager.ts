@@ -47,8 +47,16 @@ interface ActiveLocalSession {
   allowAcceptEdits: boolean;
   child: UtilityProcess;
   activeTurns: number;
-  window: BrowserWindow;
-  pendingApprovals: Map<string, { requestId: string; approval: LocalApprovalRequest }>;
+  /** Null when a scheduled task runs while no window exists. */
+  window: BrowserWindow | null;
+  pendingApprovals: Map<string, { requestId: string; approval: LocalApprovalRequest; event: LocalSessionEvent }>;
+  /** Set for the chat of a scheduled task. */
+  scheduled?: {
+    onEnd: (status: 'done' | 'failed' | 'stopped') => void;
+    /** Someone opened the chat, so its process stays like that of any other chat. */
+    opened: boolean;
+    ended: boolean;
+  };
   /** "Always allow" choices. They end with the chat's process. */
   granted: Set<string>;
   pendingMcpAuth: Map<string, (result: { ok: true } | { ok: false; error: string }) => void>;
@@ -271,8 +279,8 @@ export async function getDeviceSummary(): Promise<{ deviceId: string | null; nam
   return { deviceId, name: identity.name, platform: identity.platform };
 }
 
-function sendToRenderer(win: BrowserWindow, channel: string, payload: unknown): void {
-  if (!win.isDestroyed()) {
+function sendToRenderer(win: BrowserWindow | null, channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) {
     win.webContents.send(channel, payload);
   }
 }
@@ -303,17 +311,26 @@ async function drainEventQueue(session: ActiveLocalSession): Promise<void> {
   }
 }
 
-function notifyAttention(win: BrowserWindow, toolName: string): void {
-  if (win.isDestroyed() || win.isFocused()) return;
-  win.flashFrame(true);
+let openChat: (sessionId: string) => void = () => undefined;
+
+/** How a notification brings its chat on screen. */
+export function onOpenChat(open: (sessionId: string) => void): void {
+  openChat = open;
+}
+
+function notifyAttention(active: ActiveLocalSession, toolName: string): void {
+  const win = active.window && !active.window.isDestroyed() ? active.window : null;
+  if (win?.isFocused() && !active.scheduled) return;
+  if (!win?.isFocused()) win?.flashFrame(true);
   if (!Notification.isSupported()) return;
   const note = new Notification({
     title: 'Approval required for local agent',
     body: `Claude Code wants to run ${toolName} on this computer.`,
   });
   note.on('click', () => {
-    win.show();
-    win.focus();
+    if (active.scheduled) return openChat(active.sessionId);
+    win?.show();
+    win?.focus();
   });
   note.show();
 }
@@ -361,7 +378,7 @@ export async function forkLocalSession(
 }
 
 export async function startLocalSession(
-  window: BrowserWindow,
+  window: BrowserWindow | null,
   params: {
     sessionId: string;
     projectFolder: string;
@@ -370,6 +387,7 @@ export async function startLocalSession(
     allowAcceptEdits: boolean;
     deviceId?: string;
   },
+  scheduled?: ActiveLocalSession['scheduled'],
 ): Promise<{ ok: true } | { ok: false; code?: string; error: string }> {
   // Validate project folder against protected OS/credential paths
   let validatedFolder: string;
@@ -389,10 +407,13 @@ export async function startLocalSession(
   const existing = sessions.get(params.sessionId);
   if (existing) {
     existing.window = window;
+    if (existing.scheduled) existing.scheduled.opened = true;
     sendToRenderer(window, 'desktop:local-state', {
       sessionId: params.sessionId,
       state: 'connected',
     });
+    // The page may be new, and open requests are not in the saved history. It ignores ones it has.
+    for (const { event } of existing.pendingApprovals.values()) sendToRenderer(window, 'desktop:local-event', event);
     return { ok: true };
   }
 
@@ -455,6 +476,7 @@ export async function startLocalSession(
     child,
     activeTurns: 0,
     window,
+    scheduled,
     pendingApprovals: new Map(),
     granted: new Set(),
     pendingMcpAuth: new Map(),
@@ -465,7 +487,7 @@ export async function startLocalSession(
   sessions.set(params.sessionId, active);
 
   active.flushTimer = setInterval(() => {
-    void flushEventQueue(active);
+    void flushEventQueue(active).then(() => closeScheduled(active));
   }, 1500);
 
   child.on('message', (raw: unknown) => {
@@ -503,7 +525,11 @@ export async function startLocalSession(
     if (msg.type === 'turn_done') {
       active.activeTurns = Math.max(0, active.activeTurns - 1);
       rememberMcpOAuth();
-      void flushEventQueue(active);
+      if (active.scheduled && !active.scheduled.ended) {
+        active.scheduled.ended = true;
+        active.scheduled.onEnd(msg.isError ? 'failed' : 'done');
+      }
+      void flushEventQueue(active).then(() => closeScheduled(active));
       return;
     }
 
@@ -575,7 +601,8 @@ export async function startLocalSession(
 
       // Ask developer via renderer approval dialog (enforced & tracked in Main Process)
       const approvalId = crypto.randomUUID();
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const waitMs = active.scheduled ? SCHEDULED_ANSWER_MS : 10 * 60 * 1000;
+      const expiresAt = new Date(Date.now() + waitMs).toISOString();
       const approval: LocalApprovalRequest = {
         approval_id: approvalId,
         session_id: active.sessionId,
@@ -588,8 +615,6 @@ export async function startLocalSession(
         ...(decision.allowSessionScope && decision.rules ? { session_rules: decision.rules } : {}),
         expires_at: expiresAt,
       };
-      active.pendingApprovals.set(approvalId, { requestId: msg.requestId, approval });
-
       const reqEv: LocalSessionEvent = {
         event_id: crypto.randomUUID(),
         session_id: active.sessionId,
@@ -598,6 +623,8 @@ export async function startLocalSession(
         data: approval as unknown as Record<string, unknown>,
         created_at: new Date().toISOString(),
       };
+      active.pendingApprovals.set(approvalId, { requestId: msg.requestId, approval, event: reqEv });
+      if (active.scheduled) setTimeout(() => expireApproval(active, approvalId), waitMs);
       sendToRenderer(active.window, 'desktop:local-event', reqEv);
       sendToRenderer(active.window, 'desktop:local-event', {
         event_id: crypto.randomUUID(),
@@ -607,13 +634,17 @@ export async function startLocalSession(
         data: { status: 'WAITING_FOR_APPROVAL', previous: 'RUNNING' },
         created_at: new Date().toISOString(),
       });
-      notifyAttention(active.window, msg.toolName);
+      notifyAttention(active, msg.toolName);
     }
   });
 
   child.on('exit', (code) => {
     if (active.flushTimer) clearInterval(active.flushTimer);
     void flushEventQueue(active);
+    if (active.scheduled && !active.scheduled.ended) {
+      active.scheduled.ended = true;
+      active.scheduled.onEnd('stopped');
+    }
     if (sessions.get(params.sessionId) === active) {
       sessions.delete(params.sessionId);
       sendToRenderer(active.window, 'desktop:local-state', {
@@ -641,6 +672,137 @@ export async function startLocalSession(
   };
   child.postMessage(initMsg);
   return { ok: true };
+}
+
+/** How long a scheduled task waits for an answer before it goes on without it. */
+const SCHEDULED_ANSWER_MS = 2 * 3_600_000;
+
+function expireApproval(active: ActiveLocalSession, approvalId: string): void {
+  const entry = active.pendingApprovals.get(approvalId);
+  if (!entry || sessions.get(active.sessionId) !== active) return;
+  active.pendingApprovals.delete(approvalId);
+  active.child.postMessage({
+    type: 'approval_result',
+    requestId: entry.requestId,
+    allow: false,
+    message: 'Nobody answered in time. Finish what you can without this, and say what is left to do.',
+  } satisfies MainToHostMessage);
+  const event: LocalSessionEvent = {
+    event_id: crypto.randomUUID(),
+    session_id: active.sessionId,
+    sequence: null,
+    type: 'permission_resolved',
+    data: { approval_id: approvalId, tool_name: entry.approval.tool_name, status: 'EXPIRED', decided_by: 'timeout' },
+    created_at: new Date().toISOString(),
+  };
+  sendToRenderer(active.window, 'desktop:local-event', event);
+  active.uploadQueue.push({
+    client_event_id: event.event_id,
+    type: event.type,
+    data: event.data,
+    created_at: event.created_at,
+  });
+  sendToRenderer(active.window, 'desktop:local-event', {
+    event_id: crypto.randomUUID(),
+    session_id: active.sessionId,
+    sequence: null,
+    type: 'session_status',
+    data: { status: 'RUNNING', previous: 'WAITING_FOR_APPROVAL' },
+    created_at: new Date().toISOString(),
+  });
+}
+
+/** Ends the process of a finished scheduled run once its messages are saved, unless its chat is open. */
+function closeScheduled(active: ActiveLocalSession): void {
+  const { scheduled } = active;
+  if (!scheduled?.ended || scheduled.opened || active.activeTurns > 0 || active.uploadQueue.length > 0) return;
+  if (sessions.get(active.sessionId) === active) void stopLocalSession(active.sessionId, true);
+}
+
+/** Who is signed in, for data on this computer that belongs to one account; null when unknown. */
+export async function currentAccount(): Promise<string | null> {
+  const server = getServerUrl();
+  if (!server || !loadToken()) return null;
+  try {
+    const res = await serverApiFetch('/users/me');
+    const id = (res.data as { id?: unknown } | null)?.id;
+    return res.ok && typeof id === 'string' ? `${server} ${id}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The real path of a folder Claude may work in. Throws an `AccessError` that says why not. */
+export const checkProjectFolder = (folder: string): string => checkGrant(folder, blocked());
+
+/** Starts a new chat for a scheduled task and sends its instructions. */
+export async function startScheduledChat(
+  window: BrowserWindow | null,
+  task: { name: string; prompt: string; folder: string; model: string; permissionMode: LocalPermissionMode },
+  onEnd: (status: 'done' | 'failed' | 'stopped') => void,
+): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
+  let folder: string;
+  try {
+    folder = checkProjectFolder(task.folder);
+  } catch (err) {
+    return { ok: false, error: err instanceof AccessError ? err.message : 'The folder cannot be used.' };
+  }
+  const credit = await serverApiFetch('/usage/credit');
+  if (credit.ok && (credit.data as { exhausted?: unknown } | null)?.exhausted === true) {
+    return { ok: false, error: 'Your credit has run out. Top up to run this task.' };
+  }
+  const device = await ensureRegisteredDevice();
+  if (!device.ok) return device;
+  const created = await serverApiFetch('/sessions', {
+    method: 'POST',
+    body: {
+      location: 'local',
+      local_folder: folder,
+      device_id: device.deviceId,
+      model: task.model,
+      permission_mode: task.permissionMode,
+      title: task.name,
+    },
+  });
+  const sessionId = (created.data as { id?: unknown } | null)?.id;
+  if (!created.ok || typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) {
+    const message = (created.data as { error?: { message?: string } } | null)?.error?.message;
+    return { ok: false, error: message || 'The server could not start the chat.' };
+  }
+  let error = 'Could not start the chat.';
+  // Nothing has been sent yet, so an early end is reported by the result below instead.
+  const scheduled = { onEnd: (_status: 'done' | 'failed' | 'stopped') => undefined as void, opened: false, ended: false };
+  try {
+    const started = await startLocalSession(
+      window,
+      {
+        sessionId,
+        projectFolder: folder,
+        model: task.model,
+        permissionMode: task.permissionMode,
+        allowAcceptEdits: true,
+        deviceId: device.deviceId,
+      },
+      scheduled,
+    );
+    if (started.ok) {
+      const sent = await sendLocalPrompt(sessionId, task.prompt);
+      if (sent.ok && !scheduled.ended) {
+        scheduled.onEnd = onEnd;
+        return { ok: true, sessionId };
+      }
+      error = sent.error ?? 'Claude stopped before it could start.';
+    } else {
+      error = started.error;
+    }
+  } catch (err) {
+    error = err instanceof Error ? err.message : error;
+  }
+  scheduled.ended = true;
+  await stopLocalSession(sessionId, true);
+  // An empty chat would only be in the way.
+  await serverApiFetch(`/sessions/${sessionId}`, { method: 'DELETE' }).catch(() => undefined);
+  return { ok: false, error };
 }
 
 export function authorizeLocalMcp(

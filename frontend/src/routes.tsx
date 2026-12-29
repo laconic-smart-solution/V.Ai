@@ -26,6 +26,9 @@ const NewLocalSessionPage = lazy(() =>
 const LocalSessionPage = lazy(() =>
   import('@/features/local/LocalSessionPage').then((m) => ({ default: m.LocalSessionPage })),
 );
+const ScheduledPage = lazy(() =>
+  import('@/features/scheduled/ScheduledPage').then((m) => ({ default: m.ScheduledPage })),
+);
 const UsagePage = lazy(() =>
   import('@/features/usage/UsagePage').then((m) => ({ default: m.UsagePage })),
 );
@@ -139,6 +142,18 @@ export const router = createBrowserRouter([
             <DesktopLocalRoute>
               <LazyRoute>
                 <LocalSessionPage />
+              </LazyRoute>
+            </DesktopLocalRoute>
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'scheduled',
+        element: (
+          <RequirePermission permission="local:sessions">
+            <DesktopLocalRoute>
+              <LazyRoute>
+                <ScheduledPage />
               </LazyRoute>
             </DesktopLocalRoute>
           </RequirePermission>

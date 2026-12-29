@@ -16,7 +16,7 @@ export function useDesktopLinks(): void {
         }
         sessionsApi
           .get(link.id)
-          .then((s) => navigate(`/projects/${s.project_id}?session=${s.id}`))
+          .then((s) => navigate(s.location === 'local' ? `/local/${s.id}` : `/projects/${s.project_id}?session=${s.id}`))
           .catch(() =>
             useUiStore.getState().addToast({
               title: 'Could not open that session',

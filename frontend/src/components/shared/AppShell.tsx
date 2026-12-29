@@ -2,6 +2,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  CalendarClock,
   FileSearch,
   FolderKanban,
   HardDrive,
@@ -102,6 +103,9 @@ export function AppShell() {
       { to: '/workspace', label: t('nav.workspace'), icon: LayoutDashboard, end: true, permission: 'coding:use' },
       { to: '/projects', label: t('nav.projects'), icon: FolderKanban, end: true, permission: 'coding:use' },
       { to: '/plugins', label: t('nav.plugins'), icon: Puzzle, end: true },
+      ...(getDesktop()?.scheduled
+        ? [{ to: '/scheduled', label: t('nav.scheduled'), icon: CalendarClock, permission: 'local:sessions' }]
+        : []),
       { to: '/usage', label: t('nav.usage'), icon: BarChart3 },
     ] as NavItem[]
   ).filter((item) => !item.permission || can(item.permission));

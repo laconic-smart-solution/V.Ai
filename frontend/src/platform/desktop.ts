@@ -183,6 +183,49 @@ export interface DesktopLocalAgent {
   onState: (callback: (state: LocalHostStatePayload) => void) => () => void;
 }
 
+export type TaskRepeat = 'manual' | 'hourly' | 'daily' | 'weekdays' | 'weekly';
+
+export interface ScheduledTaskInput {
+  name: string;
+  prompt: string;
+  folder: string;
+  model: string;
+  permissionMode: LocalPermissionMode;
+  repeat: TaskRepeat;
+  /** "HH:MM" on this computer's clock. An hourly task only uses the minutes. */
+  time: string;
+  /** 0 is Sunday. Only a weekly task uses it. */
+  weekday: number;
+}
+
+export interface ScheduledTaskRun {
+  id: string;
+  at: number;
+  status: 'running' | 'done' | 'failed' | 'stopped' | 'skipped';
+  sessionId?: string;
+  error?: string;
+}
+
+export interface ScheduledTask extends ScheduledTaskInput {
+  id: string;
+  enabled: boolean;
+  nextRunAt: number | null;
+  /** Newest first. */
+  runs: ScheduledTaskRun[];
+}
+
+type DesktopResult = { ok: true } | { ok: false; error: string };
+
+export interface DesktopScheduled {
+  list: () => Promise<{ ok: true; tasks: ScheduledTask[] } | { ok: false; error: string }>;
+  /** A null id makes a new task. */
+  save: (id: string | null, task: ScheduledTaskInput) => Promise<DesktopResult>;
+  setEnabled: (id: string, enabled: boolean) => Promise<DesktopResult>;
+  remove: (id: string) => Promise<DesktopResult>;
+  run: (id: string) => Promise<{ ok: true; sessionId: string } | { ok: false; error: string }>;
+  onChange: (callback: () => void) => () => void;
+}
+
 export interface DesktopMenuState {
   canReopenWindow: boolean;
   windows: Array<{ id: number; main: boolean; current: boolean; route: string }>;
@@ -210,6 +253,8 @@ export interface DesktopBridge {
   pc?: DesktopPc;
   /** Present in desktop builds with local Claude Code support. */
   localAgent?: DesktopLocalAgent;
+  /** Missing in desktop builds before scheduled tasks. */
+  scheduled?: DesktopScheduled;
   productVersion?: string;
   platform: string;
   serverUrl: string | null;

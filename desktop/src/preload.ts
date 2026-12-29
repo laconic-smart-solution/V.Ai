@@ -116,6 +116,19 @@ contextBridge.exposeInMainWorld('laconicDesktop', {
       return () => ipcRenderer.removeListener('desktop:local-state', listener);
     },
   },
+  /** Tasks Claude runs by itself while the app is open. */
+  scheduled: {
+    list: () => ipcRenderer.invoke('desktop:scheduled-list'),
+    save: (id: string | null, task: unknown) => ipcRenderer.invoke('desktop:scheduled-save', id, task),
+    setEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke('desktop:scheduled-enable', id, enabled),
+    remove: (id: string) => ipcRenderer.invoke('desktop:scheduled-remove', id),
+    run: (id: string) => ipcRenderer.invoke('desktop:scheduled-run', id),
+    onChange: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('desktop:scheduled-changed', listener);
+      return () => ipcRenderer.removeListener('desktop:scheduled-changed', listener);
+    },
+  },
   terminal: {
     open: (sessionId: string, folder: string, cols: number, rows: number) =>
       ipcRenderer.invoke('desktop:terminal-open', sessionId, folder, cols, rows),

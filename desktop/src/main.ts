@@ -29,6 +29,7 @@ import {
   pickProjectFolder,
   authorizeLocalMcp,
   loadGoogleMcpAuth,
+  onOpenChat,
   sendLocalPrompt,
   setLocalModel,
   setLocalPermissionMode,
@@ -37,6 +38,7 @@ import {
   stopLocalSession,
 } from './local/manager';
 import { addMcpServer, connectBuiltin, listMcpSummaries, removeMcpServer, searchCatalog } from './local/mcpStore';
+import { startScheduledTasks } from './local/scheduledTasks';
 import { prepareChats } from './local/sdkSessionStore';
 import type { LocalPermissionMode } from './local/types';
 import { proxyApiRequest } from './apiProxy';
@@ -99,6 +101,12 @@ function openLink(value: string): void {
   const link = parseDeepLink(value);
   if (!link) return;
   pendingLink = link;
+  showWindow();
+  flushLink();
+}
+
+function showChat(sessionId: string): void {
+  pendingLink = { kind: 'session', id: sessionId };
   showWindow();
   flushLink();
 }
@@ -575,6 +583,13 @@ if (!app.requestSingleInstanceLock()) {
     buildMenus();
     createWindow();
     void prepareChats();
+    onOpenChat(showChat);
+    startScheduledTasks({
+      window: () => window,
+      fromApp,
+      canStart: () => updateStatus().state !== 'installing',
+      openChat: showChat,
+    });
     startUpdateChecks();
     app.on('activate', showWindow);
   });
