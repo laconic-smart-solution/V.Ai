@@ -21,6 +21,7 @@ from app.schemas.users import AdminUserCreate, DepartmentCreate, UserCreate, Use
 from app.security.auth import Identity
 from app.security.authorize_server import AuthorizeAccount, AuthorizeServerClient
 from app.security.passwords import hash_password
+from app.users.greeting import create_greeting
 from app.workspaces.service import WorkspaceService
 
 
@@ -132,6 +133,8 @@ class UserService:
         await record_audit(self.db, "user.create", actor_id=actor_id, resource_type="user", resource_id=user.id,
                            details={"username": user.username, "roles": [r.value for r in data.roles],
                                     "workspace_id": str(workspace.id)}, context=ctx)
+        if data.claude_access_eligible == ClaudeEligibilityStatus.APPROVED:
+            await create_greeting(self.db, self.workspaces, user)
         await self.db.refresh(user, attribute_names=["department", "roles"])
         return user
 
@@ -241,6 +244,7 @@ class UserService:
     async def update(self, user_id: uuid.UUID, data: UserUpdate, *, actor_id: uuid.UUID | None,
                      ctx: RequestContext | None = None) -> User:
         user = await self.get(user_id)
+        was_approved = user.claude_access_eligible == ClaudeEligibilityStatus.APPROVED.value
         changes = data.model_dump(exclude_unset=True)
         if "department_code" in changes:
             user.department_id = await self._department(changes.pop("department_code"))
@@ -274,6 +278,8 @@ class UserService:
             await self.db.flush()
         except IntegrityError as exc:
             raise ConflictError("Email already in use") from exc
+        if not was_approved and user.claude_access_eligible == ClaudeEligibilityStatus.APPROVED.value:
+            await create_greeting(self.db, self.workspaces, user)
         action = "user.deactivate" if changes.get("is_active") is False else (
             "user.activate" if changes.get("is_active") is True else "user.update")
         await record_audit(self.db, action, actor_id=actor_id, resource_type="user", resource_id=user.id,

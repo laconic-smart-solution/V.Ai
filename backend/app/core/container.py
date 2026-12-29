@@ -29,6 +29,7 @@ from app.runtime.provider import RuntimeProvider, build_runtime_provider
 from app.security.auth import AuthProvider, build_auth_provider
 from app.security.secrets import EncryptedFileSecretStore, SecretStore
 from app.terminal.service import TerminalManager
+from app.users.greeting import greet_loop
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ class Container:
     computer: ComputerBridge
     llm_http_client: httpx.AsyncClient
     settler: asyncio.Task | None = None
+    greeter: asyncio.Task | None = None
     _llm_semaphores: dict[uuid.UUID, asyncio.Semaphore] = field(default_factory=dict)
 
     def llm_semaphore_for(self, user_id: uuid.UUID) -> asyncio.Semaphore:
@@ -107,6 +109,8 @@ class Container:
         if added:
             log.warning("added missing roles", extra={"roles": added})
         await self.runtime_service.startup(sweeper=sweeper)
+        if sweeper:
+            self.greeter = asyncio.create_task(greet_loop(self), name="greeter")
         payni = PayniClient.from_settings(self.settings)
         if sweeper and payni.configured:
             checkout = CheckoutService(self.broker, payni, self.settings.payni_currency)
@@ -116,8 +120,9 @@ class Container:
                                              "auth_mode": self.settings.auth_mode})
 
     async def shutdown(self) -> None:
-        if self.settler:
-            self.settler.cancel()
+        for task in (self.settler, self.greeter):
+            if task:
+                task.cancel()
         await self.runtime_service.shutdown()
         for closer in (
             getattr(self.gateway, "close", None),
