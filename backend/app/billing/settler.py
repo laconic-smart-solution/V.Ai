@@ -1,4 +1,4 @@
-"""Adds paid top-ups to balances when the buyer closed the page and Payni's callback did not arrive."""
+"""Adds paid top-ups to balances when Payni's callback did not arrive, and cancels the ones nobody paid."""
 
 from __future__ import annotations
 
@@ -19,10 +19,8 @@ async def settle_open_payments(database: Database, checkout: CheckoutService) ->
         references = await checkout.due_references(db)
     paid = 0
     for reference in references:
-        if await checkout.is_paid(reference):
-            async with database.session() as db:
-                await checkout.settle(db, reference)
-            paid += 1
+        async with database.session() as db:
+            paid += await checkout.check(db, reference)
     return paid
 
 

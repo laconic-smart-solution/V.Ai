@@ -61,7 +61,7 @@ function PricingPage({ content }: { content: PricingContent }) {
 
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(''), 2600)
+    const timer = window.setTimeout(() => setToast(''), Math.max(2600, toast.length * 80))
     return () => window.clearTimeout(timer)
   }, [toast])
 
@@ -86,7 +86,13 @@ function PricingPage({ content }: { content: PricingContent }) {
   }, [currency])
 
   useEffect(() => {
-    if (!savedToken()) return
+    if (!savedToken()) {
+      // Someone who paid from the app comes back in a tab that is not signed in.
+      if (new URLSearchParams(window.location.search).has('checkout')) {
+        showToast('If you paid, the credit is added automatically. You can close this tab.')
+      }
+      return
+    }
     let gone = false
     currentUser()
       .then((user) => {

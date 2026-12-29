@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import record_audit
@@ -22,6 +22,10 @@ from app.models import BillingPayment
 
 _TTL = 7 * 24 * 60 * 60
 _PAID = {"SUCCESS", "PAID", "COMPLETED", "COMPLETE"}
+# An unpaid checkout is cancelled after this. Payni's link has no end date and cannot be withdrawn, so a
+# cancelled checkout is still asked about, and money that arrives late is added all the same.
+PAY_WITHIN = timedelta(minutes=30)
+_OPEN = ("PENDING", "CANCELLED")
 # An unfinished checkout is asked about often at first, then rarely, then no more.
 _CHECK_FOR = timedelta(days=3)
 _CHECK_OFTEN_FOR = timedelta(hours=1)
@@ -136,26 +140,52 @@ class CheckoutService:
     async def is_paid(self, reference: str) -> bool:
         return (await self.payni.payment_status(reference) or "").upper() in _PAID
 
+    async def check(self, db: AsyncSession, reference: str) -> bool:
+        """Asks Payni about an open checkout, then records it as paid or, when its time is over, as cancelled."""
+        remote = await self.payni.payment_status(reference)
+        if remote is None:  # No answer: the buyer may have paid, so do not call it cancelled.
+            return False
+        if remote.upper() in _PAID:
+            await self.settle(db, reference)
+            return True
+        now = datetime.now(UTC)
+        await db.execute(
+            update(BillingPayment)
+            .where(
+                BillingPayment.reference == reference,
+                BillingPayment.status == "PENDING",
+                BillingPayment.created_at <= now - PAY_WITHIN,
+            )
+            .values(status="CANCELLED", updated_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        return False
+
+    async def pay_url(self, payment: BillingPayment) -> str | None:
+        """The Payni link of a checkout that can still be paid."""
+        if payment.status != "PENDING" or pay_before(payment) <= datetime.now(UTC):
+            return None
+        raw = await self.broker.get(_key(payment.reference))
+        return json.loads(raw).get("redirect_url") if raw else None
+
     async def due_references(self, db: AsyncSession) -> list[str]:
         """Open checkouts it is time to ask Payni about, for people who closed the page after paying."""
         now = datetime.now(UTC)
         rows = (await db.execute(
             select(BillingPayment.reference, BillingPayment.created_at).where(
-                BillingPayment.status == "PENDING", BillingPayment.created_at >= now - _CHECK_FOR
+                BillingPayment.status.in_(_OPEN), BillingPayment.created_at >= now - _CHECK_FOR
             )
         )).all()
         due = []
         for reference, created in rows:
-            if created.tzinfo is None:
-                created = created.replace(tzinfo=UTC)
-            wait = 45 if now - created < _CHECK_OFTEN_FOR else 1800
+            wait = 45 if now - _utc(created) < _CHECK_OFTEN_FOR else 1800
             # The key also keeps several server processes from asking at the same time.
             if await self.broker.set_if_absent(f"billing:asked:{reference}", "1", wait):
                 due.append(reference)
         return due
 
     async def list_own_payments(self, db: AsyncSession, user_id: uuid.UUID, limit: int = 100) -> list[BillingPayment]:
-        """Finished payments, and recent ones still open. Checkouts nobody paid are left out."""
+        """Finished payments, and checkouts of the last day that are open or cancelled."""
         recent = datetime.now(UTC) - timedelta(days=1)
         return list(await db.scalars(
             select(BillingPayment)
@@ -163,7 +193,7 @@ class CheckoutService:
                 BillingPayment.user_id == user_id,
                 or_(
                     BillingPayment.status.in_(("PAID", "RECEIVED")),
-                    and_(BillingPayment.status == "PENDING", BillingPayment.created_at >= recent),
+                    and_(BillingPayment.status.in_(_OPEN), BillingPayment.created_at >= recent),
                 ),
             )
             .order_by(BillingPayment.created_at.desc())
@@ -176,7 +206,7 @@ class CheckoutService:
                 select(BillingPayment).where(
                     BillingPayment.user_id == user_id,
                     BillingPayment.kind == "credit",
-                    BillingPayment.status == "PENDING",
+                    BillingPayment.status.in_(_OPEN),
                 )
             )
         ).all()
@@ -228,7 +258,7 @@ class CheckoutService:
             .execution_options(populate_existing=True)
         )
         # Payments already marked PAID waited for an admin, who may have added that credit by hand.
-        if payment is None or payment.status != "PENDING":
+        if payment is None or payment.status not in _OPEN:
             return
         now = datetime.now(UTC)
         payment.status = "PAID"
@@ -253,6 +283,14 @@ class CheckoutService:
         if record.get("user_id") != str(user_id):
             raise NotFoundError("This checkout was not found.")
         return record
+
+
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def pay_before(payment: BillingPayment) -> datetime:
+    return _utc(payment.created_at) + PAY_WITHIN
 
 
 def _key(reference: str) -> str:

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.deps import ContainerDep, CurrentUser, DbDep
-from app.billing.checkout import CheckoutService
+from app.billing.checkout import CheckoutService, pay_before
 from app.billing.credits import pricing_currency
 from app.billing.exchange import SETTLEMENT_CURRENCY, per_usd, thb_rate
 from app.billing.payni import PayniClient
@@ -49,8 +49,12 @@ class PaymentOut(BaseModel):
     amount: str
     currency: str
     # RECEIVED: in the balance. PAID: paid, waiting for an administrator. PENDING: Payni has not confirmed it yet.
+    # CANCELLED: not paid in time.
     status: str
     created_at: datetime
+    # Only while the payment can still be made.
+    pay_url: str | None = None
+    pay_before: datetime | None = None
 
 
 class ExchangeRateOut(BaseModel):
@@ -97,14 +101,18 @@ async def exchange_rate(container: ContainerDep, db: DbDep) -> ExchangeRateOut:
 
 @router.get("/payments", response_model=list[PaymentOut], summary="My top-ups and payments, newest first")
 async def my_payments(user: CurrentUser, container: ContainerDep, db: DbDep) -> list[PaymentOut]:
-    return [
-        PaymentOut(
+    service = _service(container)
+    rows = []
+    for p in await service.list_own_payments(db, user.id):
+        pay_url = await service.pay_url(p)
+        rows.append(PaymentOut(
             reference=p.reference, kind=p.kind, label=p.label, amount=f"{p.amount:.2f}", currency=p.currency,
             status=p.status,
             created_at=p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC),
-        )
-        for p in await _service(container).list_own_payments(db, user.id)
-    ]
+            pay_url=pay_url,
+            pay_before=pay_before(p) if pay_url else None,
+        ))
+    return rows
 
 
 @router.post("/checkout", response_model=CheckoutOut, summary="Start a Payni checkout for the signed-in user")

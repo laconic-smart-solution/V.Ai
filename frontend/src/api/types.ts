@@ -174,7 +174,7 @@ export interface CreditOut {
   exhausted: boolean;
 }
 
-/** One top-up or payment. RECEIVED is in the balance; PAID waits for an administrator. */
+/** One top-up or payment. RECEIVED is in the balance; PAID waits for an administrator; CANCELLED was not paid in time. */
 export interface PaymentOut {
   reference: string;
   kind: string;
@@ -183,6 +183,9 @@ export interface PaymentOut {
   currency: string;
   status: string;
   created_at: string;
+  /** Payni's page, while the payment can still be made. An older server does not send these. */
+  pay_url?: string | null;
+  pay_before?: string | null;
 }
 
 export interface UsageSummaryTyped {

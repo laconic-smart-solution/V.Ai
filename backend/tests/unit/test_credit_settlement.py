@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.deps import current_user, get_db
@@ -25,9 +25,12 @@ class FakePayni:
     def __init__(self):
         self.completed: set[str] = set()
         self.asked: list[str] = []
+        self.down = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.read())
+        if self.down:
+            return httpx.Response(503)
         if request.url.path.endswith("/payment/status"):
             self.asked.append(body["transId"])
             status = "COMPLETED" if body["transId"] in self.completed else "PENDING"
@@ -144,6 +147,31 @@ async def test_old_payments_still_wait_for_an_admin(shop):
     assert await shop.balance() == 0
     listed = {p["reference"]: p["status"] for p in (await shop.http.get("/billing/payments")).json()}
     assert listed == {"already-paid": "PAID", "no-usd-value": "PAID"}
+
+
+async def test_an_unpaid_top_up_can_be_paid_for_30_minutes_then_is_cancelled(shop):
+    reference = await buy(shop)
+
+    async def look(age):
+        async with shop.sessions.begin() as db:
+            await db.execute(update(BillingPayment).values(created_at=datetime.now(UTC) - age))
+        await shop.broker.delete(f"billing:asked:{reference}")
+        await settle_open_payments(shop.database, shop.checkout)
+        (row,) = (await shop.http.get("/billing/payments")).json()
+        return row["status"], row["pay_url"], bool(row["pay_before"])
+
+    assert await look(timedelta(minutes=29)) == ("PENDING", "https://payni.example/pay", True)
+    shop.payni.down = True  # Payni cannot say whether it was paid
+    assert await look(timedelta(minutes=31)) == ("PENDING", None, False)
+    shop.payni.down = False
+    assert await look(timedelta(minutes=31)) == ("CANCELLED", None, False)
+    assert await shop.balance() == 0
+
+    # Payni's page may still have been open. That money is not lost, and is added once.
+    shop.payni.completed.add(reference)
+    for _ in range(2):
+        assert await look(timedelta(minutes=40)) == ("RECEIVED", None, False)
+    assert await shop.balance() == Decimal("25.50")
 
 
 async def test_people_only_see_their_own_payments(shop):
