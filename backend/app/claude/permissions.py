@@ -26,9 +26,11 @@ from typing import Any, Literal
 
 from sqlalchemy import update
 
+from app.claude.command_paths import command_problem, outside_project
 from app.claude.computer import TOOL_PREFIX as PC_TOOL_PREFIX
 from app.claude.computer import WRITE_TOOLS as PC_WRITE_TOOLS
 from app.claude.events import ClaudeEventService, EventType, update_session_status
+from app.claude.server_paths import ServerPathMask
 from app.claude.task_list import NEXT_STEP_TOOL_NAME
 from app.claude.task_list import TOOL_NAME as TASK_LIST_TOOL
 from app.database.session import Database
@@ -46,11 +48,12 @@ READ_ONLY_TOOLS = {
     NEXT_STEP_TOOL_NAME,
 }
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
-SHELL_TOOLS = {"Bash", "PowerShell"}
+SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}
 SHELL_CONTROL_TOOLS = {"KillShell", "KillBash", "TaskStop"}
 WEB_TOOLS = {"WebFetch", "WebSearch"}
 PATH_KEYS = ("file_path", "notebook_path", "path")
 _ABS_PATH = re.compile(r"""(?<![\w/\\])([A-Za-z]:[\\/][^\s"'|;&<>]*|\\\\[^\s"'|;&<>]+|/[a-zA-Z]/[^\s"'|;&<>]*)""")
+_PARENT_IN_GLOB = re.compile(r"(?:^|[/\\{,])\.\.(?:[/\\},]|$)")
 
 Action = Literal["allow", "deny", "ask"]
 
@@ -74,14 +77,16 @@ class ToolPolicy:
             p = project_dir / p
         return is_within(Path(os.path.realpath(p)), Path(os.path.realpath(project_dir)))
 
-    def _paths_ok(self, tool_input: dict[str, Any], project_dir: Path) -> str | None:
+    def _paths_ok(self, tool_name: str, tool_input: dict[str, Any], project_dir: Path) -> str | None:
         for key in PATH_KEYS:
             value = tool_input.get(key)
-            if isinstance(value, str) and value and not self._inside(value, project_dir):
+            if isinstance(value, str) and value and (value.startswith("~") or not self._inside(value, project_dir)):
                 return f"'{key}' points outside the project"
-        pattern = tool_input.get("pattern")
-        if isinstance(pattern, str) and (os.path.isabs(pattern) or pattern.startswith(("..", "~"))):
-            if not self._inside(pattern.split("*")[0] or ".", project_dir):
+        # Glob's pattern is a path. Grep's is the text to find, and its path filter is "glob".
+        for key in ("pattern", "glob") if tool_name == "Glob" else ("glob",):
+            value = tool_input.get(key)
+            if isinstance(value, str) and value and (
+                    _PARENT_IN_GLOB.search(value) or outside_project(re.split(r"[*?\[{]", value)[0] or ".", project_dir)):
                 return "Glob pattern points outside the project"
         return None
 
@@ -92,7 +97,7 @@ class ToolPolicy:
                 candidate = f"{candidate[1]}:{candidate[2:]}"
             if not self._inside(candidate, project_dir):
                 return "Command references a path outside the project"
-        return None
+        return command_problem(command, project_dir)
 
     def evaluate(self, tool_name: str, tool_input: dict[str, Any], project_dir: Path, mode: str) -> ToolDecision:
         if tool_name.startswith(PC_TOOL_PREFIX):
@@ -100,7 +105,7 @@ class ToolPolicy:
             if mode == "plan" and tool_name in PC_WRITE_TOOLS:
                 return ToolDecision("deny", "medium", "Edits are not allowed in plan mode")
             return ToolDecision("allow", "low", "Approved on the developer's computer")
-        if problem := self._paths_ok(tool_input, project_dir):
+        if problem := self._paths_ok(tool_name, tool_input, project_dir):
             return ToolDecision("deny", "high", problem)
         if tool_name in WEB_TOOLS:
             return ToolDecision("allow" if self.allow_web else "deny", "medium",
@@ -200,13 +205,15 @@ class ClaudePermissionService:
                            mode_getter, coordinator: ApprovalCoordinator):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
+        mask = ServerPathMask(project_dir)
+
         async def can_use_tool(tool_name: str, tool_input: dict[str, Any], context: Any):
             decision = self.policy.evaluate(tool_name, tool_input, project_dir, mode_getter())
             if decision.action == "allow":
                 return PermissionResultAllow()
             if decision.action == "deny":
                 return PermissionResultDeny(message=f"Blocked by ctu policy: {decision.reason}")
-            approval = await self.request_approval(session_id, user_id, tool_name, tool_input,
+            approval = await self.request_approval(session_id, user_id, tool_name, mask.data(tool_input),
                                                    getattr(context, "tool_use_id", None), decision, coordinator)
             if approval.status == ApprovalStatus.APPROVED:
                 return PermissionResultAllow()
