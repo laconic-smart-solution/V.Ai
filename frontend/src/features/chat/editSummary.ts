@@ -1,11 +1,15 @@
 import type { MergedToolItem, TimelineItem } from '@/stores/sessionEvents';
 
-export const EDIT_TOOL_NAMES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+/** The tool Claude saves a Word document with (backend/app/claude/documents.py). */
+export const WORD_TOOL = 'mcp__vai_docs__create_word_document';
+export const EDIT_TOOL_NAMES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', WORD_TOOL]);
 
 export interface EditFileSummary {
   path: string;
   added: number;
   removed: number;
+  /** The file was written, so it can be downloaded. */
+  saved?: boolean;
 }
 
 export interface EditGroupItem {
@@ -80,6 +84,7 @@ export function summarizeEdits(tools: MergedToolItem[]): {
     const current = byPath.get(stats.path) ?? { path: stats.path, added: 0, removed: 0 };
     current.added += stats.added;
     current.removed += stats.removed;
+    if (tool.status === 'completed' && !tool.isError) current.saved = true;
     byPath.set(stats.path, current);
   }
   const files = [...byPath.values()];

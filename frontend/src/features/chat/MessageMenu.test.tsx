@@ -77,10 +77,29 @@ describe('message right-click menu', () => {
     expect(actions.fork).toHaveBeenCalledWith(answer);
   });
 
-  it('leaves links to the browser menu', () => {
+  it("copies the selected part of Claude's message, or all of it", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+    show(answer);
+    const bold = screen.getByText('bold');
+    window.getSelection()!.selectAllChildren(bold);
+    fireEvent.contextMenu(bold);
+    expect(await screen.findByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Copy selected text' }));
+    expect(writeText).toHaveBeenLastCalledWith('bold');
+    window.getSelection()!.removeAllRanges();
+    openMenu();
+    await screen.findByRole('menu');
+    expect(screen.queryByRole('menuitem', { name: 'Copy selected text' })).toBeNull();
+  });
+
+  it('copies the address of a link', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
     show(answer);
     fireEvent.contextMenu(screen.getByRole('link', { name: 'docs' }));
-    expect(screen.queryByRole('menu')).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy link address' }));
+    expect(writeText).toHaveBeenLastCalledWith('https://example.com');
   });
 
   it('keeps a pin across reloads and after a live message is saved', () => {

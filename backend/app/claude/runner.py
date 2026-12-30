@@ -25,6 +25,7 @@ from sqlalchemy import select, update
 
 from app.claude.client import AgentClientFactory, AgentRunOptions
 from app.claude.computer import ComputerBridge, build_mcp_servers
+from app.claude.documents import document_server
 from app.claude.events import ClaudeEventService, EventType, update_session_status
 from app.claude.permissions import ApprovalCoordinator, ClaudePermissionService
 from app.claude.task_list import task_list_server
@@ -199,7 +200,8 @@ class AgentRunner:
             can_use_tool=deps.permissions.build_can_use_tool(session.id, user.id, project_dir, lambda: self.mode,
                                                              self.coordinator),
             allow_web_tools=deps.settings.claude_allow_web_tools,
-            mcp_servers={**_computer_tools(deps.computer, session.id), **task_list_server()},
+            mcp_servers={**_computer_tools(deps.computer, session.id), **task_list_server(),
+                         **document_server(project_dir)},
             mcp_tool_timeout_seconds=deps.computer.timeout + 60,
         )
         translator = MessageTranslator(project_dir)

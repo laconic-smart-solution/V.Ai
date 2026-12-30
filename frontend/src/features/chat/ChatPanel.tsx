@@ -30,6 +30,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { SelectNative } from '@/components/ui/select-native';
 import { Textarea } from '@/components/ui/textarea';
+import { useI18n } from '@/i18n';
 import { notifyInBackground } from '@/platform/desktop';
 import { FolderAccess } from '@/platform/FolderAccess';
 import { cn } from '@/lib/utils';
@@ -47,6 +48,7 @@ import { ChatPreviewProvider } from '@/features/preview/ChatPreviewContext';
 import { useMoney } from '@/lib/money';
 import { ChaptersMenu } from './ChaptersMenu';
 import { ChatTimeline } from './ChatTimeline';
+import type { FileAction } from './EditedFilesCard';
 import { ModePicker } from './ModePicker';
 import { SendButton } from './SendButton';
 import { newestUserMessage } from './messageText';
@@ -108,6 +110,7 @@ export function ChatPanel({
   const [searchParams, setSearchParams] = useSearchParams();
   const isMockMode = searchParams.get('mock') === '1';
 
+  const { t } = useI18n();
   const addToast = useUiStore((s) => s.addToast);
   const setSocketState = useUiStore((s) => s.setSocketState);
   const removeSocketState = useUiStore((s) => s.removeSocketState);
@@ -638,6 +641,25 @@ export function ChatPanel({
           },
   });
 
+  const fileAction = useMemo(
+    (): FileAction | undefined =>
+      projectId
+        ? {
+            kind: 'download',
+            run: (path) => {
+              filesApi.download(projectId, path).catch((err: unknown) =>
+                addToast({
+                  title: t('download.failed'),
+                  description: err instanceof Error ? err.message : undefined,
+                  variant: 'error',
+                }),
+              );
+            },
+          }
+        : undefined,
+    [projectId, addToast, t],
+  );
+
   const loadImage = useCallback(
     async (path: string) => {
       const type = imageType(path);
@@ -752,6 +774,7 @@ export function ChatPanel({
                   card={permissionsCard}
                   onOpenFile={onOpenFile}
                   projectId={projectId}
+                  fileAction={fileAction}
                   messageActions={actions}
                   running={isRunning || isWaitingApproval}
                   pendingApprovals={stream?.pendingApprovals}

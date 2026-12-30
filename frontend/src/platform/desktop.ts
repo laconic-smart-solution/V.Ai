@@ -172,6 +172,8 @@ export interface DesktopLocalAgent {
     folder: string,
     relPath: string,
   ) => Promise<{ path: string; mimeType: string; dataUrl: string; size: number }>;
+  /** Shows the file in Explorer or Finder. Missing in older desktop builds. */
+  showFile?: (folder: string, relPath: string) => Promise<void>;
   gitChanges: (
     folder: string,
   ) => Promise<LocalGitInfo>;

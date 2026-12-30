@@ -1,5 +1,5 @@
-import { Bookmark, BookmarkX, Copy, FileText, GitFork, MessageSquareQuote } from 'lucide-react';
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useRef } from 'react';
+import { Bookmark, BookmarkX, Copy, FileText, GitFork, Link, MessageSquareQuote, TextSelect } from 'lucide-react';
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -7,7 +7,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { useI18n } from '@/i18n';
+import { type MessageKey, useI18n } from '@/i18n';
 import { cn, copyToClipboard } from '@/lib/utils';
 import type { SessionEventEnvelope } from '@/realtime/types';
 import { useUiStore } from '@/stores/ui';
@@ -15,16 +15,22 @@ import { useMessageActionsContext } from './messageActions';
 import { messageKey, messageLabel, readableText } from './messageText';
 import { ReplyActions } from './ReplyActions';
 
-const NATIVE_MENU = 'a, img, input, textarea, select, [contenteditable]';
+const NATIVE_MENU = 'img, input, textarea, select, [contenteditable]';
 
-/** The browser's own menu stays on links, images, inputs and selected text. */
+/** The browser's own menu stays on images and inputs. */
 function wantsNativeMenu(event: MouseEvent<HTMLElement>): boolean {
-  if (event.target instanceof Element && event.target.closest(NATIVE_MENU)) return true;
+  return event.target instanceof Element && Boolean(event.target.closest(NATIVE_MENU));
+}
+
+/** The selected text and the web link under the mouse. The desktop app has no menu of its own for them. */
+function pickedAt(event: MouseEvent<HTMLElement>): { text: string; link: string } {
   const selection = window.getSelection();
-  return Boolean(
-    selection && !selection.isCollapsed && selection.toString().trim() &&
-      selection.containsNode(event.currentTarget, true),
-  );
+  const selected = selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(event.currentTarget);
+  const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+  return {
+    text: selected ? selection.toString().trim() : '',
+    link: href && /^(https?:|mailto:)/i.test(href) ? href : '',
+  };
 }
 
 export function MessageMenu({
@@ -45,6 +51,7 @@ export function MessageMenu({
   const body = useRef<HTMLDivElement>(null);
   const touch = useRef(false);
   const focusComposer = useRef(false);
+  const [picked, setPicked] = useState({ text: '', link: '' });
 
   const fromUser = event.type === 'user_message';
   const key = messageKey(event);
@@ -58,10 +65,10 @@ export function MessageMenu({
 
   if (!hasText && !canPin && !canFork) return <div className={className}>{children}</div>;
 
-  const copy = async (text: string) => {
+  const copy = async (text: string, done: MessageKey = 'message.copied') => {
     const ok = await copyToClipboard(text);
     addToast({
-      title: ok ? t('message.copied') : t('message.copyFailed'),
+      title: ok ? t(done) : t('message.copyFailed'),
       variant: ok ? 'success' : 'error',
     });
   };
@@ -69,6 +76,7 @@ export function MessageMenu({
   const onContextMenuCapture = (e: MouseEvent<HTMLDivElement>) => {
     // A long press on a phone selects text, so it is left alone.
     if (touch.current || wantsNativeMenu(e)) e.stopPropagation();
+    else setPicked(pickedAt(e));
   };
 
   const onPointerDownCapture = (e: PointerEvent<HTMLDivElement>) => {
@@ -138,6 +146,18 @@ export function MessageMenu({
           actions.focusComposer?.();
         }}
       >
+        {picked.text && (
+          <ContextMenuItem onSelect={() => void copy(picked.text, 'message.textCopied')}>
+            <TextSelect className="h-4 w-4" />
+            {t('message.copySelection')}
+          </ContextMenuItem>
+        )}
+        {picked.link && (
+          <ContextMenuItem onSelect={() => void copy(picked.link, 'message.textCopied')}>
+            <Link className="h-4 w-4" />
+            {t('message.copyLink')}
+          </ContextMenuItem>
+        )}
         {hasText && (
           <>
             <ContextMenuItem

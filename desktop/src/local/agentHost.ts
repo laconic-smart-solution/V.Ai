@@ -16,6 +16,7 @@ import { promptWithAttachments } from './attachments';
 import { readAuthUrl, serverStatus } from './mcpAuth';
 import { hostFromUrl, proxyEnv } from './mcpProxy';
 import { buildLocalSystemPrompt } from './systemPrompt';
+import { documentServer } from './documents';
 import { NEXT_STEP_TOOL, TASK_LIST_TOOL, taskListServer } from './taskList';
 import { savedCost, turnCostMeter } from './turnCost';
 
@@ -436,9 +437,13 @@ async function handlePrompt(
   };
 
   // Only the servers the user added in this app; a project's own .mcp.json is never read.
-  // The app's own server comes last, so a saved connection with its name cannot replace it.
-  const taskList = taskListServer(sdk, await importEsm('zod').catch(() => ({})));
-  sdkOptions.mcpServers = { ...mcpServers, ...taskList };
+  // The app's own servers come last, so a saved connection with the same name cannot replace them.
+  const zod = await importEsm('zod').catch(() => ({}));
+  sdkOptions.mcpServers = {
+    ...mcpServers,
+    ...taskListServer(sdk, zod),
+    ...documentServer(sdk, zod, config.projectFolder),
+  };
   sdkOptions.strictMcpConfig = true;
 
   if (sdkSessionId) {

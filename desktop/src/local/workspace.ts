@@ -115,6 +115,15 @@ export async function listLocalTree(
   return { root, truncated, entries: count };
 }
 
+/** The full path of an existing file of the project. */
+export async function localFilePath(projectFolder: string, relPath: string, blocked: string[]): Promise<string> {
+  const rootReal = resolvePath(projectFolder, blocked);
+  const full = resolvePath(path.resolve(rootReal, relPath), blocked);
+  if (!isInside(full, rootReal)) throw new AccessError('Path escapes the selected project folder');
+  await fs.access(full);
+  return full;
+}
+
 export async function readLocalFile(
   projectFolder: string,
   relPath: string,

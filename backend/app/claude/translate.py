@@ -6,12 +6,14 @@ import os
 from pathlib import Path
 from typing import Any
 
+from app.claude.documents import WORD_TOOL_NAME
 from app.claude.events import EventType
 from app.claude.server_paths import ServerPathMask, StreamMask
 from app.security.redaction import redact
 
 MAX_TOOL_RESULT_CHARS = 20_000
-FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+CREATE_TOOLS = {"Write", WORD_TOOL_NAME}
+FILE_TOOLS = {*CREATE_TOOLS, "Edit", "MultiEdit", "NotebookEdit"}
 PATH_KEYS = ("file_path", "notebook_path", "path")
 
 
@@ -147,7 +149,7 @@ class MessageTranslator:
                 rel = self._rel(path) if isinstance(path, str) else None
                 if rel:
                     out.append((EventType.FILE_CHANGED, {"path": rel, "tool": name,
-                                                         "change": "created" if name == "Write" else "modified"}))
+                                                         "change": "created" if name in CREATE_TOOLS else "modified"}))
         return out
 
     def _on_ResultMessage(self, msg: Any) -> list[tuple[str, dict[str, Any]]]:

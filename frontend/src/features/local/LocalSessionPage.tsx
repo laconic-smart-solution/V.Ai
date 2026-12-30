@@ -165,6 +165,13 @@ function TreeRow({
 
 const VIEWER_TAB = 'viewer';
 
+/** A file's name from the project folder. Claude also uses full paths. */
+function pathInFolder(file: string, folder: string): string {
+  const raw = file.replace(/\\/g, '/');
+  const root = folder.replace(/\\/g, '/').replace(/\/+$/, '');
+  return raw.toLowerCase().startsWith(`${root.toLowerCase()}/`) ? raw.slice(root.length + 1) : raw.replace(/^\/+/, '');
+}
+
 type InspectorState =
   | { kind: 'empty' }
   | { kind: 'file'; path: string; content: string; size: number; sensitive: boolean }
@@ -273,14 +280,19 @@ export function LocalSessionPage() {
     }
   }, [localAgent, projectFolder]);
 
+  const showInFolder = localAgent?.showFile;
+  const showFile =
+    showInFolder && projectFolder
+      ? (path: string) =>
+          showInFolder(projectFolder, pathInFolder(path, projectFolder)).catch(() =>
+            addToast({ title: t('file.showFailed'), variant: 'error' }),
+          )
+      : undefined;
+
   const openLocalFile = useCallback(
     async (relPath: string) => {
       if (!localAgent || !projectFolder) return;
-      const raw = relPath.replace(/\\/g, '/');
-      const root = projectFolder.replace(/\\/g, '/').replace(/\/+$/, '');
-      const normalized = raw.toLowerCase().startsWith(`${root.toLowerCase()}/`)
-        ? raw.slice(root.length + 1)
-        : raw.replace(/^\/+/, '');
+      const normalized = pathInFolder(relPath, projectFolder);
       setSelectedPath(normalized);
       setInspectorLoading(true);
       setActiveTabId(VIEWER_TAB);
@@ -979,6 +991,7 @@ export function LocalSessionPage() {
                   messageActions={actions}
                   running={isRunning || effectiveStatus === 'WAITING_FOR_APPROVAL' || Boolean(activeApproval)}
                   onOpenFile={localAgent ? (p) => void openLocalFile(p) : undefined}
+                  fileAction={showFile ? { kind: 'show', run: (p) => void showFile(p) } : undefined}
                   pendingApprovals={stream?.pendingApprovals}
                   submittingApproval={submittingApproval}
                   onDecideApproval={(id, decision, msg, scope) => void handleDecideApproval(id, decision, msg, scope)}

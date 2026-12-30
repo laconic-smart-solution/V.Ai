@@ -1,3 +1,4 @@
+import { WORD_TOOL } from './documents';
 import { NEXT_STEP_TOOL, TASK_LIST_TOOL } from './taskList';
 
 /** Custom prompt for a local chat. The Claude Code coding preset is not used. */
@@ -20,6 +21,7 @@ export function buildLocalSystemPrompt(connectedServers: string[], claudeMd: str
     'You have file, search, and shell tools in the current folder, plus any connected tools. Use a tool when it helps. Prefer reading before changing anything. After a tool runs, use the result; do not invent it.',
     `For every request that changes files, runs commands, or needs more than one tool call, start with a task list and keep it current with ${TASK_LIST_TOOL}: they follow your progress there.`,
     `When your work is done and the next move is theirs, such as a go-ahead or a choice, call ${NEXT_STEP_TOOL} before your closing message so they can answer with one click.`,
+    `For a Word file (.doc or .docx), use ${WORD_TOOL}. Never write one with Write or a script, and never save a web page or plain text under a Word name.`,
     connections,
     'Some actions need the person\'s approval in the app. If a call is denied, explain what you wanted to do and suggest an alternative. Do not try to work around the denial.',
     'Stay inside the folder this session is using, unless a connected tool is allowed to reach somewhere else. Ask before a destructive action such as deleting files, overwriting work, or sending a message they did not clearly ask you to send.',

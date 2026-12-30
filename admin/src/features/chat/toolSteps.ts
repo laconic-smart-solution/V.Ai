@@ -1,10 +1,11 @@
 import type { MessageKey } from '@/i18n';
 import type { EventTimelineItem, MergedToolItem, ThinkingTimelineItem, TimelineItem } from '@/stores/sessionEvents';
+import { EDIT_TOOL_NAMES } from './editSummary';
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 const SHELL = new Set(['Bash', 'PowerShell']);
-const EDIT = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+const EDIT = EDIT_TOOL_NAMES;
 const SEARCH = new Set(['Grep', 'Glob']);
 const READ = new Set(['Read', 'LS']);
 const WEB = new Set(['WebSearch', 'WebFetch']);

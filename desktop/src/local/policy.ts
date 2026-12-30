@@ -1,6 +1,7 @@
 // Main-process local tool permission policy (Electron-free so it can be unit-tested directly).
 import path from 'node:path';
 import { AccessError, isBlocked, isInside, isSensitive, resolvePath } from '../pc/paths';
+import { WORD_TOOL } from './documents';
 import { checkShell } from './shellRules';
 import type { LocalPermissionMode, LocalRiskLevel } from './types';
 
@@ -10,7 +11,7 @@ export type PolicyDecision =
   | { action: 'ask'; risk: LocalRiskLevel; reason: string; allowSessionScope: boolean; rules?: string[] };
 
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'ListDir', 'TodoWrite', 'TodoRead']);
-const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', WORD_TOOL]);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'bash', 'powershell']);
 const WEB_TOOLS = new Set(['WebFetch', 'WebSearch']);
 

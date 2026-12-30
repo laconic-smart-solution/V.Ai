@@ -99,6 +99,8 @@ contextBridge.exposeInMainWorld('laconicDesktop', {
       ipcRenderer.invoke('desktop:local-read', folder, relPath),
     readImage: (folder: string, relPath: string) =>
       ipcRenderer.invoke('desktop:local-read-image', folder, relPath),
+    showFile: (folder: string, relPath: string) =>
+      ipcRenderer.invoke('desktop:local-show-file', folder, relPath),
     gitChanges: (folder: string) => ipcRenderer.invoke('desktop:local-git-changes', folder),
     gitDiff: (folder: string, relPath?: string) =>
       ipcRenderer.invoke('desktop:local-git-diff', folder, relPath),

@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { useI18n } from '@/i18n';
 import type { TimelineItem } from '@/stores/sessionEvents';
 import { ChatEventItem, type ChatEventItemProps } from './ChatEventItem';
-import { EditedFilesCard } from './EditedFilesCard';
+import { EditedFilesCard, type FileAction } from './EditedFilesCard';
 import { groupChatTimeline } from './editSummary';
 import { type MessageActions, MessageActionsContext } from './messageActions';
 import { finishedReplies, messageKey } from './messageText';
@@ -42,6 +42,7 @@ export function ChatTimeline({
   running = false,
   card,
   onAnswer,
+  fileAction,
 }: {
   items: TimelineItem[];
   messageActions?: MessageActions;
@@ -50,6 +51,8 @@ export function ChatTimeline({
   card?: TimelineCard | null;
   /** Sends an answer to Claude's closing question. Without it the question is not shown. */
   onAnswer?: (answer: string) => void;
+  /** Adds a button to the files Claude saved. */
+  fileAction?: FileAction;
 } & Omit<ChatEventItemProps, 'item' | 'active'>) {
   const { t } = useI18n();
   const context = useMemo(() => {
@@ -92,7 +95,7 @@ export function ChatTimeline({
         item.kind === 'tasks' ? (
           <TaskListCard key={item.key} intro={item.intro} steps={item.steps} active={item.active} />
         ) : item.kind === 'edits' ? (
-          <EditedFilesCard key={item.key} tools={item.tools} onOpenFile={onOpenFile} />
+          <EditedFilesCard key={item.key} tools={item.tools} onOpenFile={onOpenFile} fileAction={fileAction} />
         ) : item.kind === 'steps' ? (
           <StepsCard
             key={item.key}

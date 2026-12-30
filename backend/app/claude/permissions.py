@@ -29,6 +29,7 @@ from sqlalchemy import update
 from app.claude.command_paths import command_problem, outside_project
 from app.claude.computer import TOOL_PREFIX as PC_TOOL_PREFIX
 from app.claude.computer import WRITE_TOOLS as PC_WRITE_TOOLS
+from app.claude.documents import WORD_TOOL_NAME
 from app.claude.events import ClaudeEventService, EventType, update_session_status
 from app.claude.server_paths import ServerPathMask
 from app.claude.task_list import NEXT_STEP_TOOL_NAME
@@ -47,7 +48,7 @@ READ_ONLY_TOOLS = {
     "BashOutput", "TaskOutput", "ExitPlanMode", "EnterPlanMode", "ToolSearch", TASK_LIST_TOOL,
     NEXT_STEP_TOOL_NAME,
 }
-EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", WORD_TOOL_NAME}
 SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}
 SHELL_CONTROL_TOOLS = {"KillShell", "KillBash", "TaskStop"}
 WEB_TOOLS = {"WebFetch", "WebSearch"}

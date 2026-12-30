@@ -23,6 +23,7 @@ import {
   getLocalFileContent,
   getLocalImageContent,
   hasPendingLocalWork,
+  getLocalFilePath,
   getLocalFiles,
   forkLocalSession,
   interruptLocalSession,
@@ -457,6 +458,10 @@ function registerIpc(): void {
   ipcMain.handle('desktop:local-read-image', (event, folder: unknown, relPath: unknown) => {
     if (!asker(event) || typeof folder !== 'string' || typeof relPath !== 'string') throw new Error('Not allowed');
     return getLocalImageContent(folder, relPath);
+  });
+  ipcMain.handle('desktop:local-show-file', async (event, folder: unknown, relPath: unknown) => {
+    if (!asker(event) || typeof folder !== 'string' || typeof relPath !== 'string') throw new Error('Not allowed');
+    shell.showItemInFolder(await getLocalFilePath(folder, relPath));
   });
   ipcMain.handle('desktop:local-git-changes', (event, folder: unknown) => {
     if (!asker(event) || typeof folder !== 'string') throw new Error('Not allowed');
