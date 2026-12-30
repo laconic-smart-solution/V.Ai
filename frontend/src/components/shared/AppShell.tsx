@@ -14,6 +14,7 @@ import { CommandPalette } from '@/components/immersive/CommandPalette';
 import { cn } from '@/lib/utils';
 import { getDesktop } from '@/platform/desktop';
 import { useDesktopLinks } from '@/platform/useDesktopLinks';
+import { useDesktopBuildNews } from '@/platform/useUpdateNews';
 import { useLocalSessionEvents } from '@/features/local/useLocalSessionEvents';
 import { PluginsDesktopDialog } from '@/features/plugins/PluginsDesktopDialog';
 import { TopUpDialog } from '@/features/usage/TopUpDialog';
@@ -73,6 +74,7 @@ function ToastViewport() {
 export function AppShell() {
   useDesktopLinks();
   useLocalSessionEvents();
+  useDesktopBuildNews();
   const { t, locale } = useI18n();
   const { can, logout, authMode } = useAuth();
   const navigate = useNavigate();

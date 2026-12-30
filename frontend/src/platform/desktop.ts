@@ -325,6 +325,8 @@ export interface DesktopBridge {
   /** Missing in desktop builds before in-app updates. */
   updates?: {
     status: () => Promise<{ state: 'idle' | 'downloading' | 'ready' | 'installing'; build: number; current: number }>;
+    /** The server published this build. Missing in builds that only check every few hours. */
+    announced?: (build: number) => void;
     apply: () => Promise<{ ok: true } | { ok: false; error: string }>;
     onStatus: (
       callback: (status: { state: 'idle' | 'downloading' | 'ready' | 'installing'; build: number; current: number }) => void,

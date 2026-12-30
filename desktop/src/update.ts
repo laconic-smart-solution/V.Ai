@@ -28,6 +28,8 @@ interface Download {
 }
 
 const CHECK_MS = 4 * 60 * 60 * 1000;
+const RETRY_MS = 2 * 60 * 1000;
+let retry: NodeJS.Timeout | null = null;
 let timer: NodeJS.Timeout | null = null;
 let checking: AbortController | null = null;
 let status: UpdateStatus = { state: 'idle', build: 0, current: 0 };
@@ -81,6 +83,8 @@ async function cleanPreviousDownloads(): Promise<void> {
 }
 
 export function resetUpdates(): void {
+  if (retry) clearTimeout(retry);
+  retry = null;
   checking?.abort();
   checking = null;
   cancelHelper?.();
@@ -223,6 +227,23 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
   } finally {
     if (checking === check) checking = null;
   }
+}
+
+/**
+ * The server says this build is published: download it now instead of at the next regular check.
+ * A failed download is tried again a few times, because the server says it only once.
+ */
+export async function updateAnnounced(build: unknown, tries = 5): Promise<void> {
+  if (!app.isPackaged || typeof build !== 'number' || !Number.isSafeInteger(build)) return;
+  if (retry) clearTimeout(retry);
+  retry = null;
+  if (build <= installedBuild(app.getAppPath()) || status.state === 'installing') return;
+  if (status.state === 'ready' && status.build >= build && valid(download)) return;
+  await checkForUpdate(false);
+  if ((status.state === 'ready' && status.build >= build) || tries <= 1) return;
+  if (retry) clearTimeout(retry);
+  retry = setTimeout(() => void updateAnnounced(build, checking ? tries : tries - 1), RETRY_MS);
+  retry.unref();
 }
 
 export async function applyUpdate(hasPendingWork: () => boolean): Promise<{ ok: true } | { ok: false; error: string }> {

@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LanguageMenu } from '@/components/shared/LanguageMenu';
-import { DesktopUpdateButton } from './DesktopUpdateButton';
+import { DesktopUpdateButton, WebsiteUpdateButton } from './DesktopUpdateButton';
 import { SessionActionsMenu } from '@/components/shared/SessionActionsMenu';
 import { AppMenu } from '@/features/menu/AppMenu';
 import { useI18n } from '@/i18n';
@@ -466,10 +466,12 @@ export function Sidebar({
           <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
           {!collapsed && <span className="truncate">{t('nav.downloadApp')}</span>}
         </Link>
-        {desktop && (
+        {desktop ? (
           <div className={cn('mb-1', collapsed && 'flex justify-center')}>
             <DesktopUpdateButton collapsed={collapsed} />
           </div>
+        ) : (
+          <WebsiteUpdateButton collapsed={collapsed} />
         )}
         <div
           className={cn(

@@ -22,6 +22,8 @@ from app.core.config import Settings
 from app.core.redis import Broker, RedisBroker
 from app.database.bootstrap import seed_roles
 from app.database.session import Database
+from app.desktop.announcer import ReleaseAnnouncer
+from app.desktop.installers import InstallerClient
 from app.github.service import GitHubAppClient
 from app.litellm.gateway import LiteLLMGateway, ModelGateway
 from app.runtime.policy import get_command_policy
@@ -51,8 +53,10 @@ class Container:
     github: GitHubAppClient
     computer: ComputerBridge
     llm_http_client: httpx.AsyncClient
+    releases: ReleaseAnnouncer
     settler: asyncio.Task | None = None
     greeter: asyncio.Task | None = None
+    announcing: asyncio.Task | None = None
     _llm_semaphores: dict[uuid.UUID, asyncio.Semaphore] = field(default_factory=dict)
 
     def llm_semaphore_for(self, user_id: uuid.UUID) -> asyncio.Semaphore:
@@ -100,7 +104,9 @@ class Container:
                    auth=build_auth_provider(settings), runtime=runtime, gateway=gateway, events=events,
                    tool_policy=tool_policy, permissions=permissions, runtime_service=runtime_service,
                    terminal=terminal, github=github or GitHubAppClient(settings), computer=computer,
-                   llm_http_client=llm_http_client)
+                   llm_http_client=llm_http_client,
+                   releases=ReleaseAnnouncer(
+                       broker, InstallerClient(settings.file_service_base_url).list_installers))
 
     async def startup(self, *, sweeper: bool = True) -> None:
         self.settings.workspaces_root.mkdir(parents=True, exist_ok=True)
@@ -111,6 +117,7 @@ class Container:
         await self.runtime_service.startup(sweeper=sweeper)
         if sweeper:
             self.greeter = asyncio.create_task(greet_loop(self), name="greeter")
+            self.announcing = asyncio.create_task(self.releases.run(), name="release-announcer")
         payni = PayniClient.from_settings(self.settings)
         if sweeper and payni.configured:
             checkout = CheckoutService(self.broker, payni, self.settings.payni_currency)
@@ -120,7 +127,7 @@ class Container:
                                              "auth_mode": self.settings.auth_mode})
 
     async def shutdown(self) -> None:
-        for task in (self.settler, self.greeter):
+        for task in (self.settler, self.greeter, self.announcing):
             if task:
                 task.cancel()
         await self.runtime_service.shutdown()

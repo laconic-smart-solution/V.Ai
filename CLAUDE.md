@@ -79,7 +79,9 @@ Claude CLI → LiteLLM with a per-user virtual key → Anthropic with that user'
 
 ### Frontend and desktop shell
 
-The desktop app bundles the built website and serves it from `app://laconic`; the main process forwards `/api` to the chosen server. Browser-only and desktop-only behaviour is separated by `getDesktop()` in `frontend/src/platform/desktop.ts`, whose types must match `desktop/src/preload.ts`. An older installed app can talk to a newer server and the reverse, so keep API changes compatible in both directions.
+The desktop app bundles the built website and serves it from `app://laconic`; the main process forwards `/api` to the chosen server. Browser-only and desktop-only behaviour is separated by `getDesktop()` in `frontend/src/platform/desktop.ts`, whose types must match `desktop/src/preload.ts`. New versions: `app/desktop/announcer.py` checks for new installers once a minute and tells the apps over `WS /api/v1/updates`; they download at once and show Restart (`desktop/src/update.ts`). The website compares its main script with the one in `/login` once a minute and shows Refresh.
+
+An older installed app can talk to a newer server and the reverse, so keep API changes compatible in both directions.
 
 UI text goes in `frontend/src/i18n/messages.ts` in all three languages (en, zh-CN, zh-TW).
 

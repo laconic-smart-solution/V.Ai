@@ -216,6 +216,44 @@ async def agent_stream(ws: WebSocket, session_id: uuid.UUID) -> None:
             await ws.close()
 
 
+@router.websocket("/updates")
+async def updates(ws: WebSocket) -> None:
+    """Newest desktop build of each platform: now, and again whenever one is published.
+
+    Server frames: ``{"type":"desktop.builds","data":{"win32":1767000000000,"darwin":…,"linux":…}}``.
+    Client frames: ``{"type":"ping"}``.
+    """
+    container: Container = ws.app.state.container
+    await ws.accept()
+    try:
+        async with container.database.session() as db:
+            users = UserService(db, WorkspaceService(db, container.runtime, container.settings))
+            await users.resolve_identity(await container.auth.authenticate(ws))
+    except Exception as exc:
+        await _reject(ws, exc)
+        return
+
+    async def announce(queue: asyncio.Queue[dict[str, int]]) -> None:
+        while True:
+            await ws.send_json({"type": "desktop.builds", "data": await queue.get()})
+
+    async def answer_pings() -> None:
+        while True:
+            await ws.receive_text()
+            await ws.send_json({"type": "ws.pong", "data": {}})
+
+    async with container.releases.listen() as queue:
+        tasks = [asyncio.create_task(announce(queue)), asyncio.create_task(answer_pings())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            with contextlib.suppress(Exception):
+                await ws.close()
+
+
 @router.websocket("/terminal/{session_id}")
 async def terminal(ws: WebSocket, session_id: uuid.UUID) -> None:
     """Command terminal bound to a coding session's project directory.

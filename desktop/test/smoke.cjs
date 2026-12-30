@@ -159,6 +159,12 @@ function startServer() {
     assert.ok(seen.every((r) => !r.origin), 'no browser origin is sent to the server');
     step('signed in; token is not stored in plain text');
 
+    for (let i = 0; i < 100 && !seen.some((r) => r.method === 'WS' && r.url.startsWith('/api/v1/updates?')); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(seen.some((r) => r.method === 'WS' && r.url.startsWith('/api/v1/updates?')));
+    step('listens for new versions');
+
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

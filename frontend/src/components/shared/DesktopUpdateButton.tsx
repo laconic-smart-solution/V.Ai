@@ -3,7 +3,34 @@ import { FolderOpen, RotateCw } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { getDesktop } from '@/platform/desktop';
+import { useNewWebsite } from '@/platform/useUpdateNews';
 import { useUiStore } from '@/stores/ui';
+
+const buttonClass = (collapsed: boolean) =>
+  cn(
+    'inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-80',
+    collapsed ? 'h-8 w-8' : 'w-full px-2.5 py-1.5',
+  );
+
+/** In the browser: the site was updated while this tab was open. */
+export function WebsiteUpdateButton({ collapsed = false }: { collapsed?: boolean }) {
+  const { t } = useI18n();
+  if (!useNewWebsite()) return null;
+  return (
+    <div className={cn('mb-1', collapsed && 'flex justify-center')}>
+      <button
+        type="button"
+        title={t('update.refreshHint')}
+        aria-label={t('update.refreshHint')}
+        onClick={() => window.location.reload()}
+        className={buttonClass(collapsed)}
+      >
+        <RotateCw aria-hidden="true" className="size-3.5" />
+        {!collapsed && <span className="truncate">{t('update.refresh')}</span>}
+      </button>
+    </div>
+  );
+}
 
 export function DesktopUpdateButton({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useI18n();
@@ -55,10 +82,7 @@ export function DesktopUpdateButton({ collapsed = false }: { collapsed?: boolean
       title={hint}
       aria-label={hint}
       onClick={() => void apply()}
-      className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-80',
-        collapsed ? 'h-8 w-8' : 'w-full px-2.5 py-1.5',
-      )}
+      className={buttonClass(collapsed)}
     >
       {windows ? (
         <RotateCw aria-hidden="true" className={installing ? 'size-3.5 animate-spin' : 'size-3.5'} />

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('laconicDesktop', {
   },
   updates: {
     status: () => ipcRenderer.invoke('desktop:update-status'),
+    announced: (build: number) => ipcRenderer.send('desktop:update-announced', build),
     apply: () => ipcRenderer.invoke('desktop:update-apply'),
     onStatus: (callback: (status: { state: string; build: number; current: number }) => void) => {
       const listener = (_event: unknown, status: { state: string; build: number; current: number }) => callback(status);

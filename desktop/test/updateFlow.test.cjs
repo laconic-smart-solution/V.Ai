@@ -151,3 +151,25 @@ test('a cancelled quit disarms the helper and a retry quits once', { skip: proce
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(u.env.quits, 1);
 });
+
+test('an announced build is downloaded at once, tried again after a failure, and only once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const u = fixture(t);
+  await u.updateAnnounced(57);
+  await u.updateAnnounced('99999999');
+  assert.equal(u.env.requests.length, 0);
+
+  u.env.status = 503;
+  await u.updateAnnounced(u.env.build);
+  assert.equal(u.updateStatus().state, 'idle');
+  u.env.status = 200;
+  t.mock.timers.tick(2 * 60 * 1000);
+  while (u.updateStatus().state !== 'ready') await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(u.updateStatus().build, u.env.build);
+
+  const asked = u.env.requests.length;
+  await u.updateAnnounced(u.env.build);
+  assert.equal(u.env.requests.length, asked);
+  assert.deepEqual(u.env.dialogs, []);
+  assert.equal(u.env.quits, 0);
+});

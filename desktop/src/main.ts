@@ -58,7 +58,7 @@ import { handleScheme, registerScheme } from './protocol';
 import { productVersion } from './productVersion';
 import { closeTerminal, closeTerminals, openTerminal, resizeTerminal, writeTerminal } from './terminal';
 import { loadDesktopSettings, saveDesktopSettings } from './desktopSettings';
-import { applyUpdate, cancelUpdateQuit, checkAfterSignIn, checkForUpdate, resetUpdates, startUpdateChecks, updateStatus } from './update';
+import { applyUpdate, cancelUpdateQuit, checkAfterSignIn, checkForUpdate, resetUpdates, startUpdateChecks, updateAnnounced, updateStatus } from './update';
 import { clearToken, getServerUrl, loadToken, saveToken, setServerUrl } from './store';
 import {
   APP_ORIGIN,
@@ -303,6 +303,10 @@ function registerIpc(): void {
     if (fromApp(event)) void checkForUpdate(true);
   });
   ipcMain.handle('desktop:update-status', (event) => (fromApp(event) ? updateStatus() : { state: 'idle', build: 0, current: 0 }));
+  ipcMain.on('desktop:update-announced', (event, build: unknown) => {
+    // Spread out, so that all open apps do not download in the same second.
+    if (fromApp(event)) setTimeout(() => void updateAnnounced(build), Math.random() * 30_000).unref();
+  });
   ipcMain.handle('desktop:update-apply', (event) =>
     fromApp(event) ? applyUpdate(hasPendingLocalWork) : { ok: false, error: 'Not allowed' });
   ipcMain.handle('desktop:open-window', (event, route: unknown) => {
