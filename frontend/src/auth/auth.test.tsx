@@ -93,7 +93,14 @@ describe('Auth flow and token storage', () => {
     );
 
     await user.type(screen.getByLabelText(/username/i), 'alice');
-    await user.type(screen.getByLabelText(/password/i), 'test-password');
+    const field = screen.getByLabelText(/^password$/i);
+    await user.type(field, 'test-password');
+    expect(field).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field).toHaveAttribute('type', 'text');
+    expect(field).toHaveValue('test-password');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(field).toHaveAttribute('type', 'password');
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => expect(screen.getByTestId('username')).toHaveTextContent('alice'));

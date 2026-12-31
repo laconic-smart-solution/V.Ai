@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { AmbientBackground } from '@/components/immersive/AmbientBackground';
 import { cn } from '@/lib/utils';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -439,10 +440,9 @@ export function LoginPage() {
                     <label htmlFor="login-password" className="text-sm font-medium text-foreground">
                       {t('login.password')}
                     </label>
-                    <Input
+                    <PasswordInput
                       id="login-password"
                       name="password"
-                      type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="current-password"
